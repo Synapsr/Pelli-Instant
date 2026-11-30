@@ -123,6 +123,28 @@ jobs:
           mkdir -p src-tauri/windows
           cp "$dll" src-tauri/windows/
 
+      # The app and ONNX Runtime link the Microsoft C++ runtime (MSVCP140.dll,
+      # MSVCP140_1.dll, which load VCRUNTIME140.dll and VCRUNTIME140_1.dll).
+      # A fresh Windows doesn't have it, and the app wouldn't start: ship the
+      # four DLLs next to the exe (app-local deployment, allowed by the Visual
+      # Studio redistribution terms), from the toolset's Redist folder.
+      - name: Visual C++ runtime (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          vs=$("/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -latest -products '*' -property installationPath | tr -d '\r')
+          vs=$(cygpath -u "$vs")
+          ver=$(tr -d '\r\n ' < "$vs/VC/Auxiliary/Build/Microsoft.VCRedistVersion.default.txt")
+          crt=$(ls -d "$vs/VC/Redist/MSVC/$ver/x64/"Microsoft.VC14*.CRT 2>/dev/null | head -1 || true)
+          if [ -z "$crt" ]; then echo "::error::Visual C++ runtime (x64) not found in $vs/VC/Redist/MSVC/$ver."; exit 1; fi
+          echo "::notice::Visual C++ runtime from $crt"
+          mkdir -p src-tauri/windows
+          for f in msvcp140.dll msvcp140_1.dll vcruntime140.dll vcruntime140_1.dll; do
+            cp "$crt/$f" src-tauri/windows/
+          done
+          ls -la src-tauri/windows
+
       # Signing, the same way as Synapsr/Parler, with the same secret names.
       #
       # tauri-bundler checks `var_os("APPLE_CERTIFICATE")`, and GitHub expands
