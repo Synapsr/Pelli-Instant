@@ -414,10 +414,9 @@ export interface PlusOffer {
 }
 
 /**
- * What anonymous telemetry sends, for "What is sent?". `installId`: the
- * random id of this install, null while telemetry is off. `events`: the
- * event names. UI addition, optional: `example`, an example payload (JSON
- * text) built by the engine; the interface builds its own when absent.
+ * What telemetry sends (`telemetry_preview`). `installId`: the random id of
+ * this install, null while telemetry is off. `events`: the event names.
+ * Optional: `example`, an example payload (JSON text) built by the engine.
  */
 export interface TelemetryPreview {
   installId: string | null

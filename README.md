@@ -197,7 +197,7 @@ Built from source, it sorts exactly like the official app: free, unlimited, no a
 
 ### Usage statistics
 
-Pelli Instant sends a few usage statistics to Pelli (`app.pelli.io`), so we know how many people use it and how fast it sorts. In the free version they are anonymous; with Plus, they are linked to your licence or your Pelli account. **It is on by default and one switch turns it off** in *Settings → Privacy*, with the details of what is sent. The code is in [`crates/cull-engine/src/telemetry.rs`](crates/cull-engine/src/telemetry.rs).
+Pelli Instant sends a few usage statistics to Pelli (`app.pelli.io`), so we know how many people use it and how fast it sorts. In the free version they are anonymous; with Plus, they are linked to your licence or your Pelli account. **It is on by default and one switch turns it off** in *Settings → Privacy*. The code is in [`crates/cull-engine/src/telemetry.rs`](crates/cull-engine/src/telemetry.rs).
 
 | Event | When | What it says |
 | --- | --- | --- |
