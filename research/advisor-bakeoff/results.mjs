@@ -7,7 +7,7 @@
 // Reads $BAKEOFF_DATA/rating/{key,ratings}.json, the answers and timings in
 // $BAKEOFF_DATA/outputs/<model>/run.json (speed from timing.json instead when
 // the quiet-machine rerun exists), and writes $BAKEOFF_DATA/rating/results.json.
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
 
@@ -40,7 +40,11 @@ const GENERIC = /\b(magnifique|superbe|sublime|splendide|belle photo|très belle
 const RULES = /(règle des tiers|lignes? directrices?|lignes? de fuite|point de fuite)/i
 const RECITE = /(\b\d+\s*(e|ème|è)\s+sur\s+\d+|\bclass[ée]e?\s+\d+|\brang\s+\d+|\d+\s*%|score|\/100)/i
 const ENGINE = /\b(moteur|tri|algorithme|mesures?|facts?)\b/i
-const ENGLISH = /\b(the|and|with|sharp|blurry|exposure|highlights|shadows|crop|face|eyes|light|background|subject)\b/i
+const ENGLISH = /\b(the|and|with|sharp|blurry|exposure|highlights|shadows|crop|eyes|light|background|subject|shot|bride|groom|motion blur|main face|selected|pumpkin)\b/i
+const NON_LATIN = /[^\u0000-\u024F\u2000-\u206F\u20AC\u2190-\u21FF]/
+const SAYS_AGREE = /(je suis d'accord|je suis d’accord|j'approuve|j’approuve|en accord|accord\s*:\s*vrai|verdict est (juste|justifié|correct)|est justifié)/i
+const SAYS_DISAGREE = /(pas d'accord|pas d’accord|désaccord|accord\s*:\s*faux|je conteste)/i
+const NULLISH = /^(null|none|non visible\.?|non applicable.*|n\/a|aucun visage.*)$/i
 
 function texts(a) {
   if (!a) return []
@@ -72,6 +76,9 @@ function autoChecks(m) {
     noIssueOnReviewOrReject: 0,
     expressionNullWithFaces: 0,
     expressionWithoutFaces: 0,
+    nullAsText: 0,
+    nonLatinCharacters: 0,
+    accordContradictsPourquoi: 0,
     cropSuggested: 0,
     avgStrengths: 0,
     avgIssues: 0,
@@ -98,6 +105,8 @@ function autoChecks(m) {
       if (RULES.test(t)) (out.compositionRules++, ex('compositionRules', r.file, t))
       if (RECITE.test(t)) (out.recitesNumbers++, ex('recitesNumbers', r.file, t))
       if (ENGLISH.test(t)) (out.englishWords++, ex('englishWords', r.file, t))
+      if (NON_LATIN.test(t)) (out.nonLatinCharacters++, ex('nonLatin', r.file, t))
+      if (/^(null|none)$/i.test(t.trim())) out.nullAsText++
     }
     for (const t of all.filter((t) => t !== a.pourquoi))
       if (ENGINE.test(t)) (out.mentionsEngineOutsidePourquoi++, ex('mentionsEngine', r.file, t))
@@ -109,7 +118,11 @@ function autoChecks(m) {
     if (f.verdict !== 'keep' && !(a.problemes || []).length) (out.noIssueOnReviewOrReject++, ex('noIssue', r.file, a.pourquoi))
     const noFaces = f.facts.some((x) => x.startsWith('Faces: none'))
     if (!noFaces && a.expression == null) out.expressionNullWithFaces++
-    if (noFaces && a.expression != null) (out.expressionWithoutFaces++, ex('expressionWithoutFaces', r.file, a.expression))
+    if (noFaces && a.expression != null && !NULLISH.test(a.expression.trim()))
+      (out.expressionWithoutFaces++, ex('expressionWithoutFaces', r.file, a.expression))
+    const says = SAYS_DISAGREE.test(a.pourquoi) ? false : SAYS_AGREE.test(a.pourquoi) ? true : null
+    if (says !== null && says !== a.accord)
+      (out.accordContradictsPourquoi++, ex('accordContradictsPourquoi', r.file, `accord=${a.accord}: ${a.pourquoi}`))
     if (a.recadrage) out.cropSuggested++
   }
   const n = rows.length - out.invalidJson || 1
@@ -180,6 +193,7 @@ if (!auto && !ratings) console.log('No ratings yet (rating/ratings.json): showin
 for (const m of MODELS)
   result.models[m] = { name: NAMES[m], label: runs[m].label, speed: speedOf(m), auto: autoChecks(m), ratings: ratings?.per[m] }
 if (ratings) result.rated = `${ratings.rated} / ${ratings.total}`
+mkdirSync(join(data, 'rating'), { recursive: true })
 writeFileSync(join(data, 'rating/results.json'), JSON.stringify(result, null, 2))
 
 // ---------- print ----------
@@ -211,6 +225,9 @@ row('English words', (x) => x.auto.englishWords)
 row('disagrees with verdict (answers)', (x) => `${x.auto.disagreesWithVerdict} (k${x.auto.disagreeByVerdict.keep}/m${x.auto.disagreeByVerdict.maybe}/r${x.auto.disagreeByVerdict.reject})`)
 row('no issue on review/reject', (x) => x.auto.noIssueOnReviewOrReject)
 row('expression though no face found', (x) => x.auto.expressionWithoutFaces)
+row('accord contradicts its pourquoi', (x) => x.auto.accordContradictsPourquoi)
+row('"null" written as text', (x) => x.auto.nullAsText)
+row('non-Latin characters', (x) => x.auto.nonLatinCharacters)
 row('crop suggested (answers)', (x) => x.auto.cropSuggested)
 row('strengths / issues per answer', (x) => `${x.auto.avgStrengths} / ${x.auto.avgIssues}`)
 row('characters per answer', (x) => x.auto.avgChars)
