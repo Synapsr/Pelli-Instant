@@ -122,7 +122,7 @@ pub fn arch() -> &'static str {
     cull_ml::arch()
 }
 
-/// What "What is sent?" shows (`telemetry_preview`).
+/// What telemetry sends (`telemetry_preview`): the install id and the events.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TelemetryPreview {

@@ -197,7 +197,7 @@ Compilée depuis les sources, elle trie exactement comme l'app officielle : grat
 
 ### Les statistiques d'usage
 
-Pelli Instant envoie quelques statistiques d'usage à Pelli (`app.pelli.io`), pour savoir combien de personnes l'utilisent et à quelle vitesse il trie. Dans la version gratuite, elles sont anonymes ; avec Plus, elles sont associées à votre licence ou à votre compte Pelli. **Elles sont activées par défaut et un interrupteur les coupe** dans *Réglages → Confidentialité*, avec le détail de ce qui est envoyé. Le code est dans [`crates/cull-engine/src/telemetry.rs`](crates/cull-engine/src/telemetry.rs).
+Pelli Instant envoie quelques statistiques d'usage à Pelli (`app.pelli.io`), pour savoir combien de personnes l'utilisent et à quelle vitesse il trie. Dans la version gratuite, elles sont anonymes ; avec Plus, elles sont associées à votre licence ou à votre compte Pelli. **Elles sont activées par défaut et un interrupteur les coupe** dans *Réglages → Confidentialité*. Le code est dans [`crates/cull-engine/src/telemetry.rs`](crates/cull-engine/src/telemetry.rs).
 
 | Événement | Quand | Ce qu'il dit |
 | --- | --- | --- |
