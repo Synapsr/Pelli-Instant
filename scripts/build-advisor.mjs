@@ -16,10 +16,15 @@
 // finds the helper in target/release (cargo build --release -p cull-advisor
 // --features runtime).
 //
-// On Windows the build goes to a short folder at the root of the drive
-// (`\pa-target`, or PELLI_ADVISOR_TARGET_DIR): the Vulkan backend builds its
-// shader generator as a nested CMake project, whose paths under target\
-// exceed the 260 characters MSVC accepts (error C1041).
+// On Windows, llama.cpp's Vulkan backend builds its shader generator as a
+// nested CMake project (ExternalProject, built always). Two things keep it
+// building:
+// - Ninja (CMAKE_GENERATOR=Ninja, from a Visual Studio developer shell:
+//   ilammy/msvc-dev-cmd on CI): the Visual Studio generator runs that
+//   project's steps in parallel, its install before its configure is done;
+// - a short folder at the root of the drive (`\pa-target`, or
+//   PELLI_ADVISOR_TARGET_DIR): under target\ its paths exceed the 260
+//   characters MSVC accepts.
 import { execFileSync } from 'node:child_process'
 import { chmodSync, copyFileSync, mkdirSync } from 'node:fs'
 import path from 'node:path'
@@ -36,6 +41,15 @@ const windows = target.includes('windows')
 const targetDir = process.env.PELLI_ADVISOR_TARGET_DIR || (windows ? path.join(path.parse(root).root, 'pa-target') : path.join(root, 'target'))
 // The host's own target needs no triple folder: shorter paths.
 const cross = target !== host
+const env = { ...process.env }
+if (windows && !env.CMAKE_GENERATOR) {
+  try {
+    execFileSync('ninja', ['--version'], { stdio: 'ignore' })
+    env.CMAKE_GENERATOR = 'Ninja'
+  } catch {
+    console.warn('ninja not found: the Vulkan build needs it (run from a Visual Studio developer shell with Ninja)')
+  }
+}
 const exe = windows ? '.exe' : ''
 const dir = path.join(root, 'src-tauri', 'binaries')
 mkdirSync(dir, { recursive: true })
@@ -43,7 +57,7 @@ mkdirSync(dir, { recursive: true })
 /** One build, copied under Tauri's sidecar name (the target triple after the name). */
 function build(features, name) {
   const args = ['build', '--release', '-p', 'cull-advisor', '--features', features, '--target-dir', targetDir, ...(cross ? ['--target', target] : [])]
-  execFileSync('cargo', args, { cwd: root, stdio: 'inherit' })
+  execFileSync('cargo', args, { cwd: root, stdio: 'inherit', env })
   const to = path.join(dir, `${name}-${target}${exe}`)
   copyFileSync(path.join(targetDir, cross ? target : '', 'release', `pelli-advisor${exe}`), to)
   chmodSync(to, 0o755)
