@@ -7,6 +7,7 @@
 //   node scripts/probe-model-origins.mjs          # every origin
 //   node scripts/probe-model-origins.mjs --urls   # "<file> <url>" of the Maximum pack's public
 //                                                 #   origins, one per line (CI downloads them)
+//   node scripts/probe-model-origins.mjs --advisor-urls   # the same for the advisor pack
 //
 // The Standard models' origins are their `url` in the manifest. The Maximum
 // pack has none there (the app gets short-lived links from Pelli, POST
@@ -75,6 +76,10 @@ async function probe({ file, url, size }) {
 
 async function main() {
   const list = origins()
+  if (process.argv.includes('--advisor-urls')) {
+    for (const o of list.filter((o) => o.file in ADVISOR_ORIGINS)) console.log(`${o.file} ${o.url}`)
+    return
+  }
   if (process.argv.includes('--urls')) {
     for (const o of list.filter((o) => o.file in MAXIMUM_ORIGINS || o.file === RETIRED.file)) console.log(`${o.file} ${o.url}`)
     return
