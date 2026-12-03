@@ -19,9 +19,12 @@
 // On Windows, llama.cpp's Vulkan backend builds its shader generator as a
 // nested CMake project (ExternalProject, built always). Two things keep it
 // building:
-// - Ninja (CMAKE_GENERATOR=Ninja, from a Visual Studio developer shell:
-//   ilammy/msvc-dev-cmd on CI): the Visual Studio generator runs that
-//   project's steps in parallel, its install before its configure is done;
+// - Ninja (CMAKE_GENERATOR=Ninja), in the environment of a Visual Studio
+//   developer shell that this script sets up for the build only (vswhere,
+//   vcvars64.bat): the Visual Studio generator runs that project's steps in
+//   parallel, its install before its configure is done. The environment
+//   stays in this script: left to the steps after it, it would make Rust
+//   link with Git's `link` in a bash step;
 // - a short folder at the root of the drive (`\pa-target`, or
 //   PELLI_ADVISOR_TARGET_DIR): under target\ its paths exceed the 260
 //   characters MSVC accepts.
@@ -41,13 +44,29 @@ const windows = target.includes('windows')
 const targetDir = process.env.PELLI_ADVISOR_TARGET_DIR || (windows ? path.join(path.parse(root).root, 'pa-target') : path.join(root, 'target'))
 // The host's own target needs no triple folder: shorter paths.
 const cross = target !== host
-const env = { ...process.env }
+/** Windows: the environment of a Visual Studio developer shell (x64), unless already in one. */
+function developerShell() {
+  if (process.env.VCINSTALLDIR) return { ...process.env }
+  const vswhere = path.join(process.env['ProgramFiles(x86)'] ?? 'C:\\Program Files (x86)', 'Microsoft Visual Studio', 'Installer', 'vswhere.exe')
+  const vs = execFileSync(vswhere, ['-latest', '-products', '*', '-requires', 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64', '-property', 'installationPath'], { encoding: 'utf8' }).trim()
+  if (!vs) throw new Error('Visual Studio with the C++ tools not found')
+  const vcvars = path.join(vs, 'VC', 'Auxiliary', 'Build', 'vcvars64.bat')
+  const out = execFileSync('cmd.exe', ['/d', '/s', '/c', `"call "${vcvars}" >nul && set"`], { encoding: 'utf8', windowsVerbatimArguments: true })
+  const env = {}
+  for (const line of out.split(/\r?\n/)) {
+    const i = line.indexOf('=')
+    if (i > 0) env[line.slice(0, i)] = line.slice(i + 1)
+  }
+  return env
+}
+
+const env = windows ? developerShell() : { ...process.env }
 if (windows && !env.CMAKE_GENERATOR) {
   try {
-    execFileSync('ninja', ['--version'], { stdio: 'ignore' })
+    execFileSync('ninja', ['--version'], { stdio: 'ignore', env })
     env.CMAKE_GENERATOR = 'Ninja'
   } catch {
-    console.warn('ninja not found: the Vulkan build needs it (run from a Visual Studio developer shell with Ninja)')
+    console.warn('ninja not found: the Vulkan build needs it')
   }
 }
 const exe = windows ? '.exe' : ''

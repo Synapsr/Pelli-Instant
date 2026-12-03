@@ -139,10 +139,8 @@ jobs:
           & "$env:RUNNER_TEMP\VulkanSDK-Installer.exe" --accept-licenses --default-answer --confirm-command install
           Add-Content $env:GITHUB_ENV "VULKAN_SDK=C:\VulkanSDK\$env:VULKAN_VERSION"
           Add-Content $env:GITHUB_PATH "C:\VulkanSDK\$env:VULKAN_VERSION\Bin"
-      # Ninja from a Visual Studio developer shell (scripts/build-advisor.mjs).
-      - name: MSVC developer shell (Windows)
-        if: runner.os == 'Windows'
-        uses: ilammy/msvc-dev-cmd@v1
+      # The Vulkan build needs Ninja (scripts/build-advisor.mjs, which sets up
+      # the Visual Studio developer environment for itself).
       - name: Ninja (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
