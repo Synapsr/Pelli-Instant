@@ -21,6 +21,7 @@ export function SegmentedControl<T extends string>({
   label,
   size = 'md',
   fullWidth = false,
+  focusOnClick = true,
   className,
 }: {
   value: T
@@ -29,6 +30,12 @@ export function SegmentedControl<T extends string>({
   label: string
   size?: 'sm' | 'md'
   fullWidth?: boolean
+  /**
+   * false: a mouse click picks the segment without taking the focus, so the
+   * arrows keep driving what they drove before (the photos of the workspace).
+   * Tab still reaches the control, and then the arrows move the choice.
+   */
+  focusOnClick?: boolean
   className?: string
 }) {
   const refs = useRef<(HTMLButtonElement | null)[]>([])
@@ -76,6 +83,7 @@ export function SegmentedControl<T extends string>({
             title={option.title}
             disabled={option.disabled}
             tabIndex={active ? 0 : -1}
+            onMouseDown={focusOnClick ? undefined : (e) => e.preventDefault()}
             onClick={() => onChange(option.value)}
             className={cn(
               'focus-ring relative inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] font-medium transition-all duration-200 ease-out',

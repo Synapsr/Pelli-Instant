@@ -192,6 +192,7 @@ export function TitleBar() {
           value={current}
           onChange={(value) => setTab(value)}
           size="sm"
+          focusOnClick={false}
           options={TABS.map((value) => ({
             value,
             label:
