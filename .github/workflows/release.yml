@@ -53,7 +53,8 @@ jobs:
             # The int8 CLIP on the CPU is faster than CoreML on Apple
             # Silicon: the fp16 CLIP is not shipped there.
             models: ""
-            config: --config src-tauri/tauri.bundle.conf.json
+            # + the local advisor's helper, bundled next to the executable.
+            config: --config src-tauri/tauri.bundle.conf.json --config src-tauri/tauri.bundle.macos.conf.json
           # No macOS Intel build: ONNX Runtime has no prebuilt static library
           # for x86_64-apple-darwin (see docs/models.md).
           - label: Windows (x64)
@@ -122,6 +123,12 @@ jobs:
           if [ -z "$dll" ]; then echo "::error::DirectML.dll was not produced."; exit 1; fi
           mkdir -p src-tauri/windows
           cp "$dll" src-tauri/windows/
+
+      # The local advisor's helper (llama.cpp with Metal), signed and
+      # notarized with the app as a sidecar. Not on Windows yet (Vulkan).
+      - name: Advisor helper (macOS)
+        if: runner.os == 'macOS'
+        run: node scripts/build-advisor.mjs --target ${{ matrix.target }}
 
       # Signing, the same way as Synapsr/Parler, with the same secret names.
       #

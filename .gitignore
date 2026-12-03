@@ -11,8 +11,10 @@ coverage
 !/models/manifest.json
 !/models/README.md
 
-# DirectML.dll, copied there by the Windows build
+# DirectML.dll, copied there by the Windows build; the advisor's helper, by
+# scripts/build-advisor.mjs
 /src-tauri/windows
+/src-tauri/binaries
 
 # Test photos (scripts/fetch-*.sh), the CLI's library, the fake Pelli's state
 /samples
