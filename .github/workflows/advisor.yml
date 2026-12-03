@@ -5,7 +5,9 @@ name: Advisor
 # public origins) on the platforms it ships for: a Windows x64 runner (its
 # Vulkan build and its processor build; the runner has no GPU, so both run
 # on the processor, which is the path of a PC without a usable graphics
-# card) and a macOS arm64 one (Metal). Also weekly: the files must stay
+# card) and a macOS arm64 one (the Metal build: it lists the runner's GPU,
+# then runs on the processor, the runner's virtual GPU and 7 GB of memory
+# being far too slow for the model). Also weekly: the files must stay
 # downloadable.
 
 on:
@@ -125,11 +127,11 @@ jobs:
               }
             })()'
 
-      - name: The model runs (macOS, Metal)
+      - name: The model runs (macOS, Metal build)
         if: runner.os == 'macOS'
         run: >
           node scripts/advisor-smoke.mjs --bin src-tauri/binaries/pelli-advisor-${{ matrix.target }}
-          --model models/advisor/Qwen3.5-4B-Q4_K_M.gguf --mmproj models/advisor/mmproj-Qwen3.5-4B-Q8_0.gguf
+          --model models/advisor/Qwen3.5-4B-Q4_K_M.gguf --mmproj models/advisor/mmproj-Qwen3.5-4B-Q8_0.gguf --cpu
 
       - name: The model runs (Windows, Vulkan build)
         if: runner.os == 'Windows'

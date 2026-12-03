@@ -15,30 +15,37 @@
 // Needs CMake. `pnpm app` does not need this script: a development build
 // finds the helper in target/release (cargo build --release -p cull-advisor
 // --features runtime).
+//
+// On Windows the build goes to a short folder at the root of the drive
+// (`\pa-target`, or PELLI_ADVISOR_TARGET_DIR): the Vulkan backend builds its
+// shader generator as a nested CMake project, whose paths under target\
+// exceed the 260 characters MSVC accepts (error C1041).
 import { execFileSync } from 'node:child_process'
 import { chmodSync, copyFileSync, mkdirSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const host = execFileSync('rustc', ['-vV'], { encoding: 'utf8' })
+  .split('\n')
+  .find((l) => l.startsWith('host: '))
+  .slice(6)
 const i = process.argv.indexOf('--target')
-const target =
-  i > 0
-    ? process.argv[i + 1]
-    : execFileSync('rustc', ['-vV'], { encoding: 'utf8' })
-        .split('\n')
-        .find((l) => l.startsWith('host: '))
-        .slice(6)
+const target = i > 0 ? process.argv[i + 1] : host
 const windows = target.includes('windows')
+const targetDir = process.env.PELLI_ADVISOR_TARGET_DIR || (windows ? path.join(path.parse(root).root, 'pa-target') : path.join(root, 'target'))
+// The host's own target needs no triple folder: shorter paths.
+const cross = target !== host
 const exe = windows ? '.exe' : ''
 const dir = path.join(root, 'src-tauri', 'binaries')
 mkdirSync(dir, { recursive: true })
 
 /** One build, copied under Tauri's sidecar name (the target triple after the name). */
 function build(features, name) {
-  execFileSync('cargo', ['build', '--release', '-p', 'cull-advisor', '--features', features, '--target', target], { cwd: root, stdio: 'inherit' })
+  const args = ['build', '--release', '-p', 'cull-advisor', '--features', features, '--target-dir', targetDir, ...(cross ? ['--target', target] : [])]
+  execFileSync('cargo', args, { cwd: root, stdio: 'inherit' })
   const to = path.join(dir, `${name}-${target}${exe}`)
-  copyFileSync(path.join(root, 'target', target, 'release', `pelli-advisor${exe}`), to)
+  copyFileSync(path.join(targetDir, cross ? target : '', 'release', `pelli-advisor${exe}`), to)
   chmodSync(to, 0o755)
   console.log(`${name} → ${path.relative(root, to)}`)
 }
