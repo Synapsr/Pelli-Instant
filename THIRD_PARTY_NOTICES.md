@@ -34,6 +34,16 @@ other files of the pack. The pack is part of Pelli Instant Plus: the app
 downloads it from short-lived links Pelli hands out, and checks every file
 against the size and SHA-256 listed in `models/manifest.json`.
 
+### Advisor pack (downloaded by the app on request)
+
+| Model | Author | Licence |
+| --- | --- | --- |
+| Qwen3.5-4B, Q4_K_M, and its vision encoder and projector, Q8_0 (GGUF, ggml-org) | Alibaba Cloud (Qwen team) | Apache-2.0 |
+
+Part of Pelli Instant Plus, downloaded like the Maximum pack and checked
+against `models/manifest.json`; run by llama.cpp in the `pelli-advisor`
+helper.
+
 ### Changes made by Pelli
 
 - **MediaPipe Face Blendshapes V2**: `face_blendshapes.tflite` from the
@@ -91,6 +101,10 @@ distributed with the app.
   Zlib), `kamadak-exif` (BSD-2-Clause), `instant-clip-tokenizer` (MIT), with
   OpenAI's CLIP vocabulary (MIT), SQLite through `rusqlite` (public domain /
   MIT).
+- The local advisor's helper (`pelli-advisor`, macOS): llama.cpp and ggml
+  (the ggml authors, MIT), with the libraries it compiles in, stb_image
+  (public domain / MIT), miniaudio (public domain / MIT-0) and nlohmann/json
+  (MIT), through `llama-cpp-2` (utilityai, MIT / Apache-2.0).
 - Tauri and its plugins `dialog`, `opener`, `single-instance` and `updater`
   (MIT / Apache-2.0). `tauri-plugin-updater` checks the signature of every
   update before installing it.
@@ -216,6 +230,32 @@ SOFTWARE.
 MIT License
 
 Copyright (c) Microsoft Corporation
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+### llama.cpp and ggml (the ggml authors)
+
+```text
+MIT License
+
+Copyright (c) 2023-2026 The ggml authors
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

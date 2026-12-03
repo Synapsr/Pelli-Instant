@@ -104,7 +104,7 @@ Currency from the visitor's country (`cf-ipcountry`, never stored): EU/EEA, Swit
 
 ### `models` (licence or Bearer)
 
-`{ "license": "<token>", "arch": "arm64" }`, or `{ "arch": "arm64" }` with the Bearer of an account whose plan includes Plus. `arch` (optional): the processor architecture, `"arm64"` | `"x64"`, as in telemetry. Apps from 1.1.1 always send it; apps up to 1.1.0 never do:
+`{ "license": "<token>", "arch": "arm64" }`, or `{ "arch": "arm64" }` with the Bearer of an account whose plan includes Plus. `arch` (optional): the processor architecture, `"arm64"` | `"x64"`, as in telemetry. Apps from 1.1.1 always send it; apps up to 1.1.0 never do. `pack` (optional): `"advisor"` for the local advisor's pack (below); absent, the Maximum pack, as every version asks for it:
 
 ```json
 {
@@ -132,6 +132,15 @@ The five files of the Maximum pack, with download links valid 12 hours (`expires
 | `dinov2-base-int8.onnx` (1.1.0 only) | 90 948 899 | `f3006646af1ed07acceeefdd701e9be6e46e0b701ac0a1ab8e4ba7260e338302` | same folder as fp32, `model_int8.onnx` |
 
 The app checks each file against the size and SHA-256 compiled into it (`models/manifest.json`), not against these fields. Downloads resume with range requests; when the storage answers `403` (a link expired), the app asks `models` again. Where the files are stored is Pelli's configuration, not this repository's. Errors: `403 plusRequired`; `400 invalid_request` for an unknown `arch` value.
+
+With `"pack": "advisor"` (apps with the local advisor), the two files of the advisor pack, links valid 12 hours too; never asked without `arch`, never retried without `pack`:
+
+| File | Size (bytes) | SHA-256 | Source |
+|---|---|---|---|
+| `Qwen3.5-4B-Q4_K_M.gguf` | 3 032 091 584 | `217002fa8008ef4fc6d548353a3aebef055a96e6ff8e0e2c0953ef8254a89c14` | `https://huggingface.co/ggml-org/Qwen3.5-4B-GGUF/resolve/8d43d974efc48399cb58957ad49c8b26bf5a109c/Qwen3.5-4B-Q4_K_M.gguf` |
+| `mmproj-Qwen3.5-4B-Q8_0.gguf` | 366 894 560 | `5a5ba634d46f9888599963bfc52194eadf099e1efdbee46d71957d911cf62654` | same folder, `mmproj-Qwen3.5-4B-Q8_0.gguf` |
+
+A Pelli without the advisor pack refuses the field (`400 invalid_request`): the app shows the pack as not available yet (`unsupported`). Deploy the Pelli side before releasing the app.
 
 Compatibility: a Pelli that predates `arch` refuses the field (`400 invalid_request`, strict body); the app then asks again without it and gets the 1.1.0 list, which lacks `dinov2-base-fp32.onnx`: the pack fails at once with the code `unsupported` (*not available for this computer yet*), before downloading anything, and stays so until the user retries. Deploy the Pelli side before releasing the app.
 

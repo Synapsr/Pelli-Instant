@@ -190,6 +190,82 @@ HTTP range support. Release builds ignore the variable. The fake Pelli
 (`pnpm fake-pelli`, see [docs/contributing.md](contributing.md#a-fake-pelli-plus-telemetry-sign-in))
 also serves a local copy, behind its fake Plus.
 
+## Advisor: the optional pack
+
+The local advisor (Plus, *Settings → AI advisor*) comments the photo on
+screen in the loupe's inspector: at most two strengths and two weaknesses,
+each one short sentence tied to a visible detail, in the app's language. It
+never changes the verdict, and the photo never leaves the computer. Its
+model is a pack of its own (`bundle: "advisor"`), downloaded and checked
+like the Maximum pack (same states, same codes, same resume), into
+`models/advisor/` next to the library.
+
+| Model | id | File | Size | Licence | What it does here |
+| --- | --- | --- | --- | --- | --- |
+| **Qwen3.5-4B**, Q4_K_M (Alibaba Qwen; GGUF by ggml-org) | `qwen35-4b` | `Qwen3.5-4B-Q4_K_M.gguf` | 3.03 GB | Apache-2.0 | The language model that writes the comment. |
+| **Qwen3.5-4B vision encoder and projector**, Q8_0 (GGUF by ggml-org) | `qwen35-4b-mmproj` | `mmproj-Qwen3.5-4B-Q8_0.gguf` | 367 MB | Apache-2.0 | Turns the photo into the model's input. |
+
+They are GGUF files, run by llama.cpp in the `pelli-advisor` helper
+([`crates/cull-advisor`](../crates/cull-advisor/README.md)), on the GPU (Metal on a Mac), not by
+ONNX Runtime: a separate process, started when the advisor first comments,
+stopped 5 minutes after the last photo, and gone with the app. Their
+upstream is pinned in the manifest's `source` (Hugging Face
+`ggml-org/Qwen3.5-4B-GGUF` at `8d43d974`), and Pelli hands out the links like
+for the Maximum pack (`POST models` with `"pack": "advisor"`).
+
+**Why this model.** Three local vision models of about 4 GB were compared on
+37 photos (weddings, families, events, landscapes, deliberately blurred,
+dark or eyes-closed frames) with the same rules and the engine's measures as
+facts: Qwen3.5-4B, Gemma 4 E4B and Ministral 3 3B (scripts and method in
+`research/advisor-bakeoff`). Qwen3.5-4B was the only one frank enough: it
+names the real defects (eyes closed where the engine found no face, a subject
+too small, motion blur the engine missed) where Gemma left most photos
+without any issue and needed 5.1 GB, and Ministral wrote twice as long,
+flattering, in mixed French and English.
+
+**How it is asked** (`crates/cull-engine/src/advisor/`):
+- the photo at about 0.5 MP: on these photos it said the same as 1.6 MP, three
+  times faster to read;
+- the engine's measures as facts it must not contradict (verdict and reasons,
+  focus, motion blur, exposure, faces, similar shots, aesthetic rank, camera
+  settings when the file has them), in English;
+- its rules in the app's language (French rules write better French than
+  English rules with "answer in French"; the other languages get the English
+  rules and the language to write in), without example sentences (the model
+  copies them);
+- an answer of two lists, constrained by a JSON schema (about 80 tokens);
+- the system prompt stays evaluated from one photo to the next (2 to 3 s less
+  each).
+
+**What is shown.** The answer is tidied: placeholders and empty compliments
+dropped, sentences capitalised and closed. An answer in another script or in
+English when the app is not, or a photo To review or Rejected left without
+any weakness, is asked again once with another seed. Every comment is kept
+in the library with what it was written from (the facts, the model, the
+rules, the language, the file): coming back to a photo shows it at once, and
+it is written again only when one of them changes.
+
+**Speed.** On an M4 (10-core GPU, 32 GB), about 6 to 7 s a photo once the model
+is loaded (1 to 3 s, the first comment of a session), while the photographer
+looks at the photo before: the advisor comments the next two photos ahead, in
+the direction of browsing, so most comments are there on arrival. The
+preparation of the pack comments a drawn image and measures the time here.
+
+**Whether a computer suits it** (`advisor/fit.rs`), said before the download:
+- an Apple Silicon Mac (the app runs on nothing else on a Mac);
+- 16 GB of memory are comfortable; with 8 GB it works but the rest of the
+  computer slows down (the model takes about 4 GB); below, it does not run;
+- the time a photo is estimated from the chip (GPU computing power for the
+  reading, memory bandwidth for the writing, scaled from the M4); above 20 s
+  the app says it is slow;
+- Windows: not yet (llama.cpp with Vulkan, to build and measure).
+
+**Known limits.** It writes from what it sees and what the engine measured,
+so it repeats the engine's rare mistakes (a jack-o'-lantern's "eyes"), and
+still sometimes says something the photo does not show (closed eyes on an
+open-eyed groom). The other languages than French and English use rules
+written in English. The helper is not built for Windows yet.
+
 ## Where they come from
 
 [`models/manifest.json`](../models/manifest.json) is the single source of
