@@ -123,8 +123,9 @@ fn devices() -> Result<Vec<Device>, String> {
     Ok(list_llama_ggml_backend_devices()
         .into_iter()
         .map(|d| Device {
-            name: d.name,
-            description: d.description,
+            name: d.name.trim().to_string(),
+            // Windows pads the processor's name with spaces.
+            description: d.description.trim().to_string(),
             kind: kind_of(d.device_type),
             memory_total: d.memory_total as u64,
             memory_free: d.memory_free as u64,
@@ -135,7 +136,7 @@ fn devices() -> Result<Vec<Device>, String> {
 /// The device the model runs on, for the engine's log and its speed notes.
 fn device_used(gpu: bool) -> String {
     let all = list_llama_ggml_backend_devices();
-    let pick = |t| all.iter().find(|d| d.device_type == t).map(|d| d.description.clone());
+    let pick = |t| all.iter().find(|d| d.device_type == t).map(|d| d.description.trim().to_string());
     let name = if gpu {
         pick(LlamaBackendDeviceType::Gpu).or_else(|| pick(LlamaBackendDeviceType::IntegratedGpu))
     } else {
