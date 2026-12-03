@@ -29,6 +29,7 @@
 //! `scripts/fake-pelli.mjs`, without rebuilding ([`pelli::api_url`]).
 
 pub mod account;
+pub mod advisor;
 pub mod commands;
 pub mod export;
 pub mod modelpack;
@@ -204,7 +205,7 @@ pub fn now_ms() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
 }
 
-fn sha1_hex(s: &str) -> String {
+pub(crate) fn sha1_hex(s: &str) -> String {
     sha1_smol::Sha1::from(s).digest().to_string()
 }
 
@@ -360,6 +361,9 @@ pub struct Engine {
     /// Exports under way ([`Counted`]).
     pub(crate) exports: AtomicUsize,
     pub(crate) pack: modelpack::PackManager,
+    /// The local advisor's pack, and its queue and helper.
+    pub(crate) advisor_pack: modelpack::PackManager,
+    pub(crate) advisor: advisor::Advisor,
     /// Origin of the Pelli API ([`pelli::api_url`]).
     pub(crate) api_url: RwLock<String>,
     pub(crate) plus: plus::PlusState,
@@ -376,11 +380,16 @@ impl Engine {
         let settings = settings::AppSettings::load(&store, &config.cache_dir);
         let secrets = config.secrets.clone();
         let pack = modelpack::PackManager::new(
+            modelpack::PackId::Maximum,
             config.pack_dir.clone().unwrap_or_else(|| config.data_dir.join("models").join("maximum")),
         );
+        let advisor_pack =
+            modelpack::PackManager::new(modelpack::PackId::Advisor, config.data_dir.join("models").join("advisor"));
         let engine = Arc::new(Engine {
             secrets,
             pack,
+            advisor_pack,
+            advisor: advisor::Advisor::new(),
             api_url: RwLock::new(pelli::api_url()),
             plus: plus::PlusState::new(),
             telemetry: telemetry::Telemetry::default(),
@@ -743,6 +752,7 @@ impl Engine {
             || !self.uploads.lock().is_empty()
             || self.exports.load(Ordering::SeqCst) > 0
             || self.pack.is_busy()
+            || self.advisor_pack.is_busy()
     }
 
     /// Start (or resume) the analysis of a project in the background.

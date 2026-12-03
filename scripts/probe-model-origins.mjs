@@ -34,14 +34,20 @@ export const MAXIMUM_ORIGINS = {
   'rfdetr-seg-small-384-w16.onnx': `${S3}/rfdetr-seg-small-384-w16.onnx`,
   'retinaface-r50-w16.onnx': `${S3}/retinaface-r50-w16.onnx`,
 }
+const HF_QWEN = 'https://huggingface.co/ggml-org/Qwen3.5-4B-GGUF/resolve/8d43d974efc48399cb58957ad49c8b26bf5a109c'
+/** File of the advisor pack → its public origin. */
+export const ADVISOR_ORIGINS = {
+  'Qwen3.5-4B-Q4_K_M.gguf': `${HF_QWEN}/Qwen3.5-4B-Q4_K_M.gguf`,
+  'mmproj-Qwen3.5-4B-Q8_0.gguf': `${HF_QWEN}/mmproj-Qwen3.5-4B-Q8_0.gguf`,
+}
 /** Retired: 1.1.0's int8 DINOv2 (not in the manifest any more). */
 const RETIRED = { file: 'dinov2-base-int8.onnx', url: `${HF_DINO}/model_int8.onnx`, size: 90948899 }
 
 function origins() {
   const list = []
   for (const m of manifest.models) {
-    if (m.bundle === 'maximum') {
-      const url = MAXIMUM_ORIGINS[m.file]
+    if (m.bundle === 'maximum' || m.bundle === 'advisor') {
+      const url = (m.bundle === 'maximum' ? MAXIMUM_ORIGINS : ADVISOR_ORIGINS)[m.file]
       if (!url) throw new Error(`no public origin listed for ${m.file} (scripts/probe-model-origins.mjs)`)
       list.push({ file: m.file, url, size: m.size })
     } else {

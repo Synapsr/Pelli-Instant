@@ -49,8 +49,9 @@ pub(crate) struct ModelEntry {
     pub size: u64,
     #[serde(default)]
     pub required: bool,
-    /// `default` (shipped with the app), `gpu`, `maximum` (optional pack,
-    /// without URL: Pelli hands them out to Pelli Instant Plus).
+    /// `default` (shipped with the app), `gpu`, `maximum` and `advisor`
+    /// (optional packs, without URL: Pelli hands them out to Pelli Instant
+    /// Plus).
     pub bundle: String,
     /// Processor architecture the model is for (`arm64`, `x64`, the names
     /// of [`arch`]); every architecture when absent. A model whose results
@@ -254,20 +255,22 @@ mod tests {
             assert_eq!(e.sha256.len(), 64, "{}", e.id);
             assert!(e.size > 0);
             assert!(!e.tag.is_empty());
-            assert!(["default", "gpu", "maximum"].contains(&e.bundle.as_str()), "{}", e.id);
+            assert!(["default", "gpu", "maximum", "advisor"].contains(&e.bundle.as_str()), "{}", e.id);
             assert!(!e.required || e.bundle == "default", "{}", e.id);
             assert!(e.arch.as_deref().is_none_or(|a| ["arm64", "x64"].contains(&a)), "{}", e.id);
             assert!(e.arch.is_none() || e.bundle == "maximum", "{}", e.id);
         }
-        // The Maximum pack has no public URL (the app asks Pelli for
+        // The optional packs have no public URL (the app asks Pelli for
         // short-lived ones); every other model has one.
         let raw: serde_json::Value = serde_json::from_str(MANIFEST_JSON).unwrap();
         for m in raw["models"].as_array().unwrap() {
-            let maximum = m["bundle"] == "maximum";
+            let pack = m["bundle"] == "maximum" || m["bundle"] == "advisor";
             let url = m["url"].as_str();
-            assert_eq!(url.is_none() && m.get("mirrors").is_none(), maximum, "{}", m["id"]);
-            assert!(maximum || url.unwrap().starts_with("https://"), "{}", m["id"]);
+            assert_eq!(url.is_none() && m.get("mirrors").is_none(), pack, "{}", m["id"]);
+            assert!(pack || url.unwrap().starts_with("https://"), "{}", m["id"]);
         }
+        let advisor: Vec<&str> = bundle_for("advisor", "arm64").unwrap().iter().map(|e| e.id.as_str()).collect();
+        assert_eq!(advisor, ["qwen35-4b", "qwen35-4b-mmproj"]);
         // The same files for every processor architecture today; an entry
         // with `arch` would be for that one only.
         let pack = |arch| -> Vec<&str> { bundle_for("maximum", arch).unwrap().iter().map(|e| e.id.as_str()).collect() };

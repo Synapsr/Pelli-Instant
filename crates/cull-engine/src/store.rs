@@ -94,6 +94,18 @@ CREATE TABLE IF NOT EXISTS analysis_run (
     duration_ms     INTEGER NOT NULL,
     precision       TEXT NOT NULL
 );
+-- The local advisor's comment on a photo, kept while what it was written
+-- from stays the same (`key`: facts, model, rules, language, file).
+CREATE TABLE IF NOT EXISTS advice (
+    project_id      TEXT NOT NULL,
+    photo_id        TEXT NOT NULL,
+    key             TEXT NOT NULL,
+    advice_json     TEXT NOT NULL,
+    duration_ms     INTEGER NOT NULL,
+    created_at      INTEGER NOT NULL,
+    PRIMARY KEY (project_id, photo_id),
+    FOREIGN KEY (project_id, photo_id) REFERENCES photo(project_id, id) ON DELETE CASCADE
+);
 "#;
 
 #[derive(Debug, Clone)]
@@ -223,6 +235,40 @@ impl Store {
             "INSERT INTO kv(key, value) VALUES (?1, ?2)
              ON CONFLICT(key) DO UPDATE SET value = excluded.value",
             params![key, value],
+        )?;
+        Ok(())
+    }
+
+    // -- the advisor's comments ------------------------------------------
+
+    /// The comment kept for a photo: its key and its JSON.
+    pub fn advice_get(&self, project_id: &str, photo_id: &str) -> Result<Option<(String, String)>, EngineError> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT key, advice_json FROM advice WHERE project_id = ?1 AND photo_id = ?2",
+                params![project_id, photo_id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?)
+    }
+
+    pub fn advice_put(
+        &self,
+        project_id: &str,
+        photo_id: &str,
+        key: &str,
+        json: &str,
+        duration_ms: i64,
+        now: i64,
+    ) -> Result<(), EngineError> {
+        self.conn.execute(
+            "INSERT INTO advice(project_id, photo_id, key, advice_json, duration_ms, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+             ON CONFLICT(project_id, photo_id) DO UPDATE SET
+               key = excluded.key, advice_json = excluded.advice_json,
+               duration_ms = excluded.duration_ms, created_at = excluded.created_at",
+            params![project_id, photo_id, key, json, duration_ms, now],
         )?;
         Ok(())
     }

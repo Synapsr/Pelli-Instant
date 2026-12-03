@@ -42,6 +42,14 @@
 //! (and released after it), the CLIP L/14 text tower only when a project
 //! analysed in Maximum is searched.
 //!
+//! The **advisor** pack (`bundle: "advisor"`, ~3.4 GB: the local advisor's
+//! vision model, see [`crate::advisor`]) goes through the same download, in
+//! `<data dir>/models/advisor/`, with its own state (the `pack` of the
+//! commands, `id` of the `model-pack` events). Its preparation starts the
+//! `pelli-advisor` helper and comments a test image, which also measures how
+//! long a photo takes on this computer. Its failures are logged, never sent
+//! (the `model_pack_failed` telemetry event is the Maximum pack's).
+//!
 //! Debug builds only: `PELLI_MODELS_BASE_URL` downloads every pack file from
 //! `<base>/<file name>` (a local server with range support serving your own
 //! copy) instead of asking Pelli, and then needs no Plus.
@@ -79,6 +87,59 @@ const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Every `code` of a `model_pack_failed` event (Pelli accepts these only).
 pub const PACK_FAILURE_CODES: &[&str] =
     &["checkFailed", "checksum", "diskFull", "internal", "notFound", "offline", "plusRequired", "unsupported"];
+
+/// One of the optional packs of Plus (contract `PackId`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PackId {
+    /// The Maximum precision's models.
+    #[default]
+    Maximum,
+    /// The local advisor's vision model.
+    Advisor,
+}
+
+impl PackId {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            PackId::Maximum => "maximum",
+            PackId::Advisor => "advisor",
+        }
+    }
+
+    /// For the log.
+    fn label(self) -> &'static str {
+        match self {
+            PackId::Maximum => "Maximum pack",
+            PackId::Advisor => "Advisor pack",
+        }
+    }
+
+    /// kv key: files of the pack (name → size, modification time) after a
+    /// successful preparation. The pack is `ready` at startup when they
+    /// still match.
+    fn ready_key(self) -> &'static str {
+        match self {
+            PackId::Maximum => READY_KEY,
+            PackId::Advisor => "model_pack.advisor",
+        }
+    }
+
+    /// kv key: the preparation that failed its check ([`CheckFailure`]).
+    fn failed_key(self) -> &'static str {
+        match self {
+            PackId::Maximum => FAILED_KEY,
+            PackId::Advisor => "model_pack.advisor.failed",
+        }
+    }
+
+    fn files(self) -> Vec<PackFile> {
+        match self {
+            PackId::Maximum => cull_ml::maximum_pack_files(),
+            PackId::Advisor => cull_ml::advisor_pack_files(),
+        }
+    }
+}
 
 /// State of the pack (contract `ModelPackState`).
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -119,10 +180,10 @@ pub struct ModelPack {
     pub state: ModelPackState,
 }
 
-/// Download and installation of the pack, owned by the [`Engine`].
+/// Download and installation of a pack, owned by the [`Engine`].
 pub(crate) struct PackManager {
-    dir: PathBuf,
-    files: Vec<PackFile>,
+    pub(crate) dir: PathBuf,
+    pub(crate) files: Vec<PackFile>,
     state: Mutex<ModelPackState>,
     cancel: AtomicBool,
     worker: Mutex<Option<std::thread::JoinHandle<()>>>,
@@ -198,10 +259,10 @@ fn io_stop(path: &Path, e: std::io::Error) -> Stop {
 }
 
 impl PackManager {
-    pub(crate) fn new(dir: PathBuf) -> PackManager {
+    pub(crate) fn new(id: PackId, dir: PathBuf) -> PackManager {
         PackManager {
             dir,
-            files: cull_ml::maximum_pack_files(),
+            files: id.files(),
             state: Mutex::new(ModelPackState::Absent),
             cancel: AtomicBool::new(false),
             worker: Mutex::new(None),
@@ -235,7 +296,7 @@ impl PackManager {
         self.files.iter().map(|f| Some((f.file.clone(), stamp(&self.dir.join(&f.file))?))).collect()
     }
 
-    fn is_ready(&self) -> bool {
+    pub(crate) fn is_ready(&self) -> bool {
         matches!(*self.state.lock(), ModelPackState::Ready)
     }
 
@@ -284,7 +345,7 @@ fn free_space_of(_path: &Path) -> Option<u64> {
 }
 
 /// `PELLI_MODELS_BASE_URL` of a debug build (see the module docs).
-fn debug_base_url() -> Option<String> {
+pub(crate) fn debug_base_url() -> Option<String> {
     #[cfg(debug_assertions)]
     if let Ok(base) = std::env::var("PELLI_MODELS_BASE_URL") {
         let base = base.trim().trim_end_matches('/');
@@ -367,12 +428,24 @@ impl Progress {
 }
 
 impl Engine {
-    /// The pack as the UI sees it.
+    pub(crate) fn pack_of(&self, id: PackId) -> &PackManager {
+        match id {
+            PackId::Maximum => &self.pack,
+            PackId::Advisor => &self.advisor_pack,
+        }
+    }
+
+    /// The Maximum pack as the UI sees it.
     pub fn model_pack(&self) -> ModelPack {
-        let p = &self.pack;
+        self.pack_view(PackId::Maximum)
+    }
+
+    /// A pack as the UI sees it.
+    pub fn pack_view(&self, id: PackId) -> ModelPack {
+        let p = self.pack_of(id);
         let size = p.total();
         ModelPack {
-            id: "maximum",
+            id: id.as_str(),
             size_bytes: size,
             disk_bytes: size,
             free_bytes: free_space(&p.dir),
@@ -385,8 +458,8 @@ impl Engine {
         self.pack.is_ready()
     }
 
-    fn set_pack_state(&self, state: ModelPackState, throttle: bool) {
-        let p = &self.pack;
+    fn set_pack_state(&self, id: PackId, state: ModelPackState, throttle: bool) {
+        let p = self.pack_of(id);
         {
             let mut s = p.state.lock();
             if *s == state {
@@ -402,35 +475,38 @@ impl Engine {
             }
             *last = Some(now);
         }
-        if let Ok(v) = serde_json::to_value(self.model_pack()) {
+        if let Ok(v) = serde_json::to_value(self.pack_view(id)) {
             self.events().emit("model-pack", v);
         }
     }
 
     /// The download failed (or was paused).
-    fn pack_failed(&self, code: &str, message: String) {
-        self.pack_failed_on("download", code, None, message)
+    fn pack_failed(&self, id: PackId, code: &str, message: String) {
+        self.pack_failed_on(id, "download", code, None, message)
     }
 
     /// The pack failed at `stage` (`download`, `prepare`: loading and
     /// checking it after a download or at launch, `load`: loading it for an
     /// analysis), on the model `model` (manifest id) when known: state
-    /// `failed`, and the `model_pack_failed` telemetry event (stage, code and
-    /// model only: the message may hold a path) unless it is a pause.
-    fn pack_failed_on(&self, stage: &str, code: &str, model: Option<&str>, message: String) {
+    /// `failed`, and for the Maximum pack the `model_pack_failed` telemetry
+    /// event (stage, code and model only: the message may hold a path)
+    /// unless it is a pause.
+    fn pack_failed_on(&self, id: PackId, stage: &str, code: &str, model: Option<&str>, message: String) {
         // Shown under "Details" for the photographer to copy, and logged: no
         // user name, no credential.
         let message = redact(&message);
-        let (received, total) = (self.pack.received(), self.pack.total());
-        log::warn!("Maximum pack: {stage}: {code} ({}): {message}", model.unwrap_or("-"));
-        if code != "cancelled" {
+        let p = self.pack_of(id);
+        let (received, total) = (p.received(), p.total());
+        log::warn!("{}: {stage}: {code} ({}): {message}", id.label(), model.unwrap_or("-"));
+        if code != "cancelled" && id == PackId::Maximum {
             // Closed lists for Pelli: an unexpected code is `internal`, an
             // unknown model `null`.
             let code = if PACK_FAILURE_CODES.contains(&code) { code } else { "internal" };
-            let model = model.filter(|m| self.pack.files.iter().any(|f| f.id == *m));
+            let model = model.filter(|m| p.files.iter().any(|f| f.id == *m));
             self.track("model_pack_failed", serde_json::json!({ "stage": stage, "code": code, "model": model }));
         }
         self.set_pack_state(
+            id,
             ModelPackState::Failed { code: code.into(), message, received_bytes: received, total_bytes: total },
             false,
         );
@@ -438,14 +514,15 @@ impl Engine {
 
     /// The remembered failed check, its message redacted again (one stored
     /// by an earlier build may hold a path).
-    fn check_failure(&self) -> Option<CheckFailure> {
-        let mut f: CheckFailure = self.kv_get(FAILED_KEY).ok().flatten().and_then(|j| serde_json::from_str(&j).ok())?;
+    fn check_failure(&self, id: PackId) -> Option<CheckFailure> {
+        let mut f: CheckFailure =
+            self.kv_get(id.failed_key()).ok().flatten().and_then(|j| serde_json::from_str(&j).ok())?;
         f.message = redact(&f.message);
         Some(f)
     }
 
-    /// Files of an older pack this version no longer uses (1.1.0's int8
-    /// DINOv2) still on disk.
+    /// Files of an older Maximum pack this version no longer uses (1.1.0's
+    /// int8 DINOv2) still on disk.
     fn stale_pack_files_on_disk(&self) -> Vec<String> {
         cull_ml::stale_pack_files().into_iter().filter(|f| self.pack.dir.join(f).is_file()).collect()
     }
@@ -467,25 +544,34 @@ impl Engine {
         }
     }
 
-    /// State of the pack found on disk when the engine opens: `ready` when
-    /// its files are those prepared last time, `failed` (`checkFailed`) when
+    /// State of the packs found on disk when the engine opens (see
+    /// [`Engine::init_pack`]).
+    pub(crate) fn init_model_pack(self: &Arc<Self>) {
+        self.init_pack(PackId::Maximum);
+        self.init_pack(PackId::Advisor);
+    }
+
+    /// State of a pack found on disk when the engine opens: `ready` when its
+    /// files are those prepared last time, `failed` (`checkFailed`) when
     /// this version of the app already failed to prepare them, `preparing`
     /// (in the background) when they are complete but were never prepared,
-    /// `failed` (`updateRequired`) when an older pack is on disk and its new
-    /// files are not (nothing downloads until the photographer asks), a
-    /// resumable `failed`/`cancelled` when parts are on disk. Never deletes
-    /// nor downloads anything.
-    pub(crate) fn init_model_pack(self: &Arc<Self>) {
-        let p = &self.pack;
-        let older_pack = !self.stale_pack_files_on_disk().is_empty();
+    /// `failed` (`updateRequired`) when an older Maximum pack is on disk and
+    /// its new files are not (nothing downloads until the photographer
+    /// asks), a resumable `failed`/`cancelled` when parts are on disk. Never
+    /// deletes nor downloads anything.
+    fn init_pack(self: &Arc<Self>, id: PackId) {
+        let p = self.pack_of(id);
+        let older_pack = id == PackId::Maximum && !self.stale_pack_files_on_disk().is_empty();
         let stored: Option<std::collections::BTreeMap<String, Stamp>> =
-            self.kv_get(READY_KEY).ok().flatten().and_then(|j| serde_json::from_str(&j).ok());
+            self.kv_get(id.ready_key()).ok().flatten().and_then(|j| serde_json::from_str(&j).ok());
         let state = if p.complete() {
             let stamps = p.stamps();
             let failure =
-                self.check_failure().filter(|f| Some(&f.stamps) == stamps.as_ref() && f.app_version == APP_VERSION);
+                self.check_failure(id).filter(|f| Some(&f.stamps) == stamps.as_ref() && f.app_version == APP_VERSION);
             if stored.is_some() && stored == stamps {
-                self.remove_stale_pack_files();
+                if id == PackId::Maximum {
+                    self.remove_stale_pack_files();
+                }
                 ModelPackState::Ready
             } else if let Some(f) = failure {
                 ModelPackState::Failed {
@@ -497,7 +583,7 @@ impl Engine {
             } else {
                 *p.state.lock() = ModelPackState::Preparing { progress: 0.0 };
                 let engine = self.clone();
-                self.spawn_pack_worker(move || engine.prepare_model_pack());
+                self.spawn_pack_worker(id, move || engine.prepare_pack(id));
                 return;
             }
         } else {
@@ -523,56 +609,79 @@ impl Engine {
         *p.state.lock() = state;
     }
 
-    fn spawn_pack_worker(&self, f: impl FnOnce() + Send + 'static) {
-        let mut worker = self.pack.worker.lock();
+    fn spawn_pack_worker(&self, id: PackId, f: impl FnOnce() + Send + 'static) {
+        let mut worker = self.pack_of(id).worker.lock();
         if worker.as_ref().is_some_and(|h| !h.is_finished()) {
             return;
         }
+        let reason = match id {
+            PackId::Maximum => "Pelli Instant: Maximum precision models",
+            PackId::Advisor => "Pelli Instant: advisor model",
+        };
         let job = move || {
-            let _awake = crate::system::KeepAwake::new("Pelli Instant: Maximum precision models");
+            let _awake = crate::system::KeepAwake::new(reason);
             f()
         };
-        match std::thread::Builder::new().name("model-pack".into()).spawn(job) {
+        match std::thread::Builder::new().name(format!("model-pack-{}", id.as_str())).spawn(job) {
             Ok(h) => *worker = Some(h),
-            Err(e) => log::error!("cannot start the Maximum pack worker: {e}"),
+            Err(e) => log::error!("cannot start the {} worker: {e}", id.label()),
         }
     }
 
-    /// Download URLs of the pack from Pelli (`POST /models`, with this
-    /// processor's architecture): for the licence, else for the Pelli
-    /// account whose plan includes Plus.
-    pub(crate) fn model_urls(&self) -> Result<Urls> {
+    /// Download URLs of a pack from Pelli (`POST /models`, with this
+    /// processor's architecture, and `pack` for any pack but Maximum): for
+    /// the licence, else for the Pelli account whose plan includes Plus.
+    pub(crate) fn model_urls(&self, id: PackId) -> Result<Urls> {
+        let pack = (id != PackId::Maximum).then(|| id.as_str());
         let files = if let Some(license) = self.valid_license() {
-            self.pelli(None).models(Some(&license.token), cull_ml::arch())?
+            self.pelli(None).models(Some(&license.token), cull_ml::arch(), pack)
         } else if let Some(token) = self.token().filter(|_| self.account_plus()) {
-            self.pelli(Some(token)).models(None, cull_ml::arch())?
+            self.pelli(Some(token)).models(None, cull_ml::arch(), pack)
         } else {
             return Err(EngineError::PlusRequired);
+        };
+        let files = match files {
+            // A Pelli older than this pack refuses the `pack` field.
+            Err(EngineError::Remote { code, message })
+                if pack.is_some() && (code == "invalid_request" || code == "http_400") =>
+            {
+                return Err(EngineError::Remote {
+                    code: "unsupported".into(),
+                    message: format!("Pelli does not offer the {} pack yet ({code}: {message})", id.as_str()),
+                })
+            }
+            r => r?,
         };
         Ok(files.into_iter().map(|f| (f.file, f.url)).collect())
     }
 
     /// Where the missing files come from (see the module docs).
-    fn pack_source(self: &Arc<Self>) -> Result<PackSource> {
+    fn pack_source(self: &Arc<Self>, id: PackId) -> Result<PackSource> {
         if let Some(base) = debug_base_url() {
-            let files: Vec<String> = self.pack.files.iter().map(|f| f.file.clone()).collect();
+            let files: Vec<String> = self.pack_of(id).files.iter().map(|f| f.file.clone()).collect();
             return PackSource::new(Box::new(move || {
                 Ok(files.iter().map(|f| (f.clone(), format!("{base}/{f}"))).collect())
             }));
         }
         let engine = self.clone();
-        PackSource::new(Box::new(move || engine.model_urls()))
+        PackSource::new(Box::new(move || engine.model_urls(id)))
     }
 
-    /// Start or resume the download, in the background (progress through
-    /// `model-pack` events). Errors at once: `plusRequired` without Plus,
-    /// `diskFull` when the disk cannot hold what is left to download,
-    /// `offline` when Pelli cannot be reached.
+    /// Start or resume the download of the Maximum pack (see
+    /// [`Engine::download_pack`]).
     pub fn download_model_pack(self: &Arc<Self>) -> Result<()> {
+        self.download_pack(PackId::Maximum)
+    }
+
+    /// Start or resume the download of a pack, in the background (progress
+    /// through `model-pack` events). Errors at once: `plusRequired` without
+    /// Plus, `diskFull` when the disk cannot hold what is left to download,
+    /// `offline` when Pelli cannot be reached.
+    pub fn download_pack(self: &Arc<Self>, id: PackId) -> Result<()> {
         if !self.plus_active() && debug_base_url().is_none() {
             return Err(EngineError::PlusRequired);
         }
-        let p = &self.pack;
+        let p = self.pack_of(id);
         match *p.state.lock() {
             ModelPackState::Ready | ModelPackState::Downloading { .. } | ModelPackState::Preparing { .. } => {
                 return Ok(())
@@ -598,18 +707,18 @@ impl Engine {
         // Retrying after a failed check: a fresh copy of the failing model
         // (its checksum is cached by size and date: a file damaged on disk
         // since would not be hashed again), then a new preparation.
-        if let Some(failure) = self.check_failure() {
-            if let Some(f) = failure.model.as_deref().and_then(|id| p.files.iter().find(|f| f.id == id)) {
-                log::info!("Maximum pack: downloading {} again after its failed check", f.file);
+        if let Some(failure) = self.check_failure(id) {
+            if let Some(f) = failure.model.as_deref().and_then(|m| p.files.iter().find(|f| f.id == m)) {
+                log::info!("{}: downloading {} again after its failed check", id.label(), f.file);
                 let _ = std::fs::remove_file(p.dir.join(&f.file));
             }
-            let _ = self.kv_delete(FAILED_KEY);
+            let _ = self.kv_delete(id.failed_key());
         }
         let (received, total) = (p.received(), p.total());
         let needed = total.saturating_sub(received) + DISK_MARGIN;
         if let Some(free) = free_space(&p.dir) {
             if free < needed {
-                self.pack_failed("diskFull", format!("{needed} bytes needed, {free} free"));
+                self.pack_failed(id, "diskFull", format!("{needed} bytes needed, {free} free"));
                 return Err(EngineError::DiskFull { needed, free });
             }
         }
@@ -617,81 +726,102 @@ impl Engine {
         let mut source = if missing {
             // Asking Pelli for the URLs also tells at once when it cannot be
             // reached.
-            match self.pack_source() {
+            match self.pack_source(id) {
                 Ok(source) => source,
                 // No Plus, or Pelli says so (a plan that lapsed meanwhile).
                 Err(e) if e.code() == "plusRequired" => return Err(e),
+                Err(e) if e.code() == "unsupported" => {
+                    self.pack_failed_on(id, "download", "unsupported", None, e.to_string());
+                    return Err(e);
+                }
                 Err(e) if crate::pelli::unreachable(&e) => {
-                    self.pack_failed("offline", e.to_string());
+                    self.pack_failed(id, "offline", e.to_string());
                     return Err(crate::pelli::offline_if_unreachable(e));
                 }
                 Err(e) => {
-                    self.pack_failed("internal", e.to_string());
+                    self.pack_failed(id, "internal", e.to_string());
                     return Err(e);
                 }
             }
         } else {
             PackSource::none()
         };
-        // A Pelli that predates the x64 files answers the arm64 list: say so
-        // now rather than after downloading the other files.
+        // A Pelli that predates these files (the x64 files of the Maximum
+        // pack, the advisor pack) answers without them: say so now rather
+        // than after downloading the other files.
         let unoffered = p.files.iter().find(|f| {
             stamp(&p.dir.join(&f.file)).is_none_or(|s| s.size != f.size) && !source.urls.contains_key(&f.file)
         });
         if let Some(f) = unoffered {
             let message = format!("Pelli offers no {} for this processor ({})", f.file, cull_ml::arch());
-            self.pack_failed_on("download", "unsupported", Some(&f.id), message.clone());
+            self.pack_failed_on(id, "download", "unsupported", Some(&f.id), message.clone());
             return Err(EngineError::Remote { code: "unsupported".into(), message });
         }
         self.set_pack_state(
+            id,
             ModelPackState::Downloading { received_bytes: received, total_bytes: total, bytes_per_second: None },
             false,
         );
         let engine = self.clone();
-        self.spawn_pack_worker(move || match engine.download_files(&mut source) {
-            Ok(()) => engine.prepare_model_pack(),
-            Err(Stop::Cancelled) => engine.pack_failed("cancelled", "download paused".into()),
+        self.spawn_pack_worker(id, move || match engine.download_files(id, &mut source) {
+            Ok(()) => engine.prepare_pack(id),
+            Err(Stop::Cancelled) => engine.pack_failed(id, "cancelled", "download paused".into()),
             Err(Stop::Failed { code, message, model }) => {
-                engine.pack_failed_on("download", code, model.as_deref(), message)
+                engine.pack_failed_on(id, "download", code, model.as_deref(), message)
             }
         });
         Ok(())
     }
 
+    /// Stop the download of the Maximum pack (see [`Engine::cancel_pack`]).
+    pub fn cancel_model_pack(&self) -> ModelPack {
+        self.cancel_pack(PackId::Maximum)
+    }
+
     /// Stop the download, keeping what is on disk (state `failed` with code
     /// `cancelled`).
-    pub fn cancel_model_pack(&self) -> ModelPack {
-        let p = &self.pack;
+    pub fn cancel_pack(&self, id: PackId) -> ModelPack {
+        let p = self.pack_of(id);
         let downloading = matches!(*p.state.lock(), ModelPackState::Downloading { .. });
         p.cancel.store(true, Ordering::SeqCst);
         if downloading {
-            self.pack_failed("cancelled", "download paused".into());
+            self.pack_failed(id, "cancelled", "download paused".into());
         }
-        self.model_pack()
+        self.pack_view(id)
     }
 
-    /// Delete the pack (files, parts, loaded models): state `absent`. The
-    /// precision setting stays as it is.
+    /// Delete the Maximum pack (see [`Engine::remove_pack`]).
     pub fn remove_model_pack(&self) -> Result<ModelPack> {
-        let p = &self.pack;
+        self.remove_pack(PackId::Maximum)
+    }
+
+    /// Delete a pack (files, parts, loaded models): state `absent`. The
+    /// precision setting stays as it is; the advisor stops first.
+    pub fn remove_pack(&self, id: PackId) -> Result<ModelPack> {
+        let p = self.pack_of(id);
         p.cancel.store(true, Ordering::SeqCst);
         if let Some(h) = p.worker.lock().take() {
             let _ = h.join();
         }
-        *p.models.lock() = None;
-        *p.text.lock() = None;
+        match id {
+            PackId::Maximum => {
+                *p.models.lock() = None;
+                *p.text.lock() = None;
+            }
+            PackId::Advisor => self.shut_advisor_down(),
+        }
         if p.dir.exists() {
             std::fs::remove_dir_all(&p.dir).map_err(|e| EngineError::io(&p.dir, e))?;
         }
-        self.kv_delete(READY_KEY)?;
-        self.kv_delete(FAILED_KEY)?;
-        self.set_pack_state(ModelPackState::Absent, false);
-        Ok(self.model_pack())
+        self.kv_delete(id.ready_key())?;
+        self.kv_delete(id.failed_key())?;
+        self.set_pack_state(id, ModelPackState::Absent, false);
+        Ok(self.pack_view(id))
     }
 
     /// Download every missing file (worker thread).
-    fn download_files(&self, source: &mut PackSource) -> std::result::Result<(), Stop> {
-        let p = &self.pack;
+    fn download_files(&self, id: PackId, source: &mut PackSource) -> std::result::Result<(), Stop> {
+        let p = self.pack_of(id);
         let agent = agent();
         let progress = Mutex::new(Progress {
             received: p.received(),
@@ -712,7 +842,7 @@ impl Engine {
                 let Some(url) = source.urls.get(&f.file).cloned() else {
                     return Err(failed("unsupported", format!("{}: no URL from Pelli", f.file)).of(f));
                 };
-                match self.fetch(&agent, f, &url, &progress) {
+                match self.fetch(id, &agent, f, &url, &progress) {
                     Ok(()) => break,
                     Err(Stop::Cancelled) => return Err(Stop::Cancelled),
                     // The URL expired: new ones, then resume from the part.
@@ -721,12 +851,12 @@ impl Engine {
                             return Err(failed("notFound", message).of(f));
                         }
                         refreshes += 1;
-                        log::info!("Maximum pack: {message}: asking Pelli for new URLs");
+                        log::info!("{}: {message}: asking Pelli for new URLs", id.label());
                         source.refresh().map_err(|e| source_stop(e).of(f))?;
                     }
                     Err(e @ Stop::Failed { code: "diskFull" | "notFound", .. }) => return Err(e.of(f)),
                     Err(e) => {
-                        log::warn!("Maximum pack: {}: {}", f.file, redact(&format!("{e:?}")));
+                        log::warn!("{}: {}: {}", id.label(), f.file, redact(&format!("{e:?}")));
                         attempts += 1;
                         if attempts == ATTEMPTS_PER_FILE {
                             return Err(e.of(f));
@@ -743,12 +873,13 @@ impl Engine {
     /// rename into place.
     fn fetch(
         &self,
+        id: PackId,
         agent: &ureq::Agent,
         f: &PackFile,
         url: &str,
         progress: &Mutex<Progress>,
     ) -> std::result::Result<(), Stop> {
-        let p = &self.pack;
+        let p = self.pack_of(id);
         let part = part_path(&p.dir, f);
         let mut have = stamp(&part).map(|s| s.size).unwrap_or(0);
         if have > f.size {
@@ -816,7 +947,7 @@ impl Engine {
                         bytes_per_second: pr.rate.map(|r| r.round()),
                     }
                 };
-                self.set_pack_state(state, true);
+                self.set_pack_state(id, state, true);
                 if have >= f.size {
                     break;
                 }
@@ -838,36 +969,64 @@ impl Engine {
         Ok(())
     }
 
-    /// Load every model once and check its results (worker thread), then
-    /// `ready`. A file that fails its checksum is deleted, so a new
-    /// download fetches it again.
+    /// Prepare a complete pack (worker thread), then `ready`.
+    fn prepare_pack(&self, id: PackId) {
+        match id {
+            PackId::Maximum => self.prepare_model_pack(),
+            PackId::Advisor => {
+                self.set_pack_state(id, ModelPackState::Preparing { progress: 0.0 }, false);
+                match self
+                    .prepare_advisor(&|f| self.set_pack_state(id, ModelPackState::Preparing { progress: f }, true))
+                {
+                    Ok(()) => self.pack_prepared(id),
+                    Err(("checkFailed", model, message)) => self.pack_check_failed_with(id, model, message, "prepare"),
+                    Err((code, model, message)) => self.pack_failed_on(id, "prepare", code, model.as_deref(), message),
+                }
+            }
+        }
+    }
+
+    /// A pack passed its preparation: remembered with its files, `ready`.
+    fn pack_prepared(&self, id: PackId) {
+        let p = self.pack_of(id);
+        let _ = self.kv_delete(id.failed_key());
+        if let Some(stamps) = p.stamps() {
+            if let Ok(j) = serde_json::to_string(&stamps) {
+                let _ = self.kv_set(id.ready_key(), &j);
+            }
+        }
+        if id == PackId::Maximum {
+            // The new pack works: the older one's files can go.
+            self.remove_stale_pack_files();
+        }
+        self.set_pack_state(id, ModelPackState::Ready, false);
+    }
+
+    /// Load every model of the Maximum pack once and check its results
+    /// (worker thread), then `ready`. A file that fails its checksum is
+    /// deleted, so a new download fetches it again.
     fn prepare_model_pack(&self) {
         let p = &self.pack;
-        self.set_pack_state(ModelPackState::Preparing { progress: 0.0 }, false);
+        let id = PackId::Maximum;
+        self.set_pack_state(id, ModelPackState::Preparing { progress: 0.0 }, false);
         let opts = self.ml_options();
         let models = match MaximumModels::load(&p.dir, &opts) {
             Ok(m) => m,
             Err(e) => return self.pack_load_failed(e, "prepare"),
         };
-        self.set_pack_state(ModelPackState::Preparing { progress: 0.5 }, false);
-        let check = models.check(&|f| self.set_pack_state(ModelPackState::Preparing { progress: 0.5 + 0.5 * f }, true));
+        self.set_pack_state(id, ModelPackState::Preparing { progress: 0.5 }, false);
+        let check =
+            models.check(&|f| self.set_pack_state(id, ModelPackState::Preparing { progress: 0.5 + 0.5 * f }, true));
         drop(models);
         if let Err(e) = check {
             return self.pack_check_failed(e, "prepare");
         }
-        let _ = self.kv_delete(FAILED_KEY);
-        if let Some(stamps) = p.stamps() {
-            if let Ok(j) = serde_json::to_string(&stamps) {
-                let _ = self.kv_set(READY_KEY, &j);
-            }
-        }
-        // The new pack works: the older one's files can go.
-        self.remove_stale_pack_files();
-        self.set_pack_state(ModelPackState::Ready, false);
+        self.pack_prepared(id);
     }
 
     fn pack_load_failed(&self, e: cull_ml::MlError, stage: &str) {
         let p = &self.pack;
+        let id = PackId::Maximum;
         match &e {
             cull_ml::MlError::Checksum(file) => {
                 let name = file.split(" (").next().unwrap_or(file);
@@ -875,30 +1034,36 @@ impl Engine {
                     let _ = std::fs::remove_file(p.dir.join(&f.file));
                     f.id.as_str()
                 });
-                let _ = self.kv_delete(READY_KEY);
-                self.pack_failed_on(stage, "checksum", model, e.to_string())
+                let _ = self.kv_delete(id.ready_key());
+                self.pack_failed_on(id, stage, "checksum", model, e.to_string())
             }
             cull_ml::MlError::MissingModel(_) => {
-                let _ = self.kv_delete(READY_KEY);
-                self.pack_failed_on(stage, "notFound", None, e.to_string())
+                let _ = self.kv_delete(id.ready_key());
+                self.pack_failed_on(id, stage, "notFound", None, e.to_string())
             }
             cull_ml::MlError::Pack { .. } => self.pack_check_failed(e, stage),
-            _ => self.pack_failed_on(stage, "internal", None, e.to_string()),
+            _ => self.pack_failed_on(id, stage, "internal", None, e.to_string()),
         }
     }
 
-    /// A model of the pack does not load or computes wrong results here:
-    /// `checkFailed`, remembered for these files and this version of the app
-    /// (see the module docs).
+    /// A model of the Maximum pack does not load or computes wrong results
+    /// here: `checkFailed`, remembered for these files and this version of
+    /// the app (see the module docs).
     fn pack_check_failed(&self, e: cull_ml::MlError, stage: &str) {
         let model = match &e {
             cull_ml::MlError::Pack { model, .. } => Some(model.clone()),
             _ => None,
         };
+        self.pack_check_failed_with(PackId::Maximum, model, e.to_string(), stage)
+    }
+
+    /// A pack does not work on this computer: `checkFailed`, remembered for
+    /// these files and this version of the app (see the module docs).
+    fn pack_check_failed_with(&self, id: PackId, model: Option<String>, message: String, stage: &str) {
         // Stored, then shown again at the next launches: redacted first.
-        let message = redact(&e.to_string());
-        let _ = self.kv_delete(READY_KEY);
-        if let Some(stamps) = self.pack.stamps() {
+        let message = redact(&message);
+        let _ = self.kv_delete(id.ready_key());
+        if let Some(stamps) = self.pack_of(id).stamps() {
             let failure = CheckFailure {
                 stamps,
                 app_version: APP_VERSION.into(),
@@ -906,10 +1071,10 @@ impl Engine {
                 message: message.clone(),
             };
             if let Ok(j) = serde_json::to_string(&failure) {
-                let _ = self.kv_set(FAILED_KEY, &j);
+                let _ = self.kv_set(id.failed_key(), &j);
             }
         }
-        self.pack_failed_on(stage, "checkFailed", model.as_deref(), message)
+        self.pack_failed_on(id, stage, "checkFailed", model.as_deref(), message)
     }
 
     /// The pack's models for an analysis in Maximum precision, loaded on
@@ -1011,7 +1176,7 @@ mod tests {
 
     #[test]
     fn pack_files_come_from_the_manifest() {
-        let p = PackManager::new(PathBuf::from("/tmp/x/models/maximum"));
+        let p = PackManager::new(PackId::Maximum, PathBuf::from("/tmp/x/models/maximum"));
         assert_eq!(p.files.len(), 5);
         assert!(p.total() > 700_000_000);
         assert!(p.dir.ends_with("models/maximum"));
@@ -1155,7 +1320,7 @@ mod tests {
         let server =
             serve(vec![("a.onnx", a.clone()), ("b.onnx", b.clone())], Some(("a.onnx", 100_000)), None, Duration::ZERO);
         let (_tmp, engine) = engine_with(vec![pack_file("a.onnx", &a), pack_file("b.onnx", &b)]);
-        engine.download_files(&mut fixed(&server, "", &["a.onnx", "b.onnx"])).expect("download");
+        engine.download_files(PackId::Maximum, &mut fixed(&server, "", &["a.onnx", "b.onnx"])).expect("download");
         let dir = &engine.pack.dir;
         assert_eq!(std::fs::read(dir.join("a.onnx")).unwrap(), a);
         assert_eq!(std::fs::read(dir.join("b.onnx")).unwrap(), b);
@@ -1172,7 +1337,7 @@ mod tests {
         let a = data(40_000, 3);
         let server = serve(vec![("a.onnx", a.clone())], None, Some("a.onnx"), Duration::ZERO);
         let (_tmp, engine) = engine_with(vec![pack_file("a.onnx", &a)]);
-        match engine.download_files(&mut fixed(&server, "", &["a.onnx"])) {
+        match engine.download_files(PackId::Maximum, &mut fixed(&server, "", &["a.onnx"])) {
             Err(Stop::Failed { code: "checksum", .. }) => {}
             other => panic!("{other:?}"),
         }
@@ -1181,7 +1346,7 @@ mod tests {
         // A missing file fails at once: one request, no retry.
         let (_tmp, engine) = engine_with(vec![pack_file("zzz", &a)]);
         let before = server.ranges.lock().len();
-        match engine.download_files(&mut fixed(&server, "", &["zzz"])) {
+        match engine.download_files(PackId::Maximum, &mut fixed(&server, "", &["zzz"])) {
             Err(Stop::Failed { code: "notFound", .. }) => {}
             other => panic!("{other:?}"),
         }
@@ -1203,7 +1368,7 @@ mod tests {
         }))
         .unwrap();
         // The download is cut and its URL expires meanwhile.
-        engine.download_files(&mut source).expect("download");
+        engine.download_files(PackId::Maximum, &mut source).expect("download");
         assert_eq!(std::fs::read(engine.pack.dir.join("a.onnx")).unwrap(), a);
         assert_eq!(asked.load(Ordering::SeqCst), 2, "asked once more");
         let ranges = server.ranges.lock().clone();
@@ -1215,7 +1380,7 @@ mod tests {
         let b = data(1000, 6);
         let (_tmp, engine) = engine_with(vec![pack_file("b.onnx", &b)]);
         server.expired.lock().push("old".into());
-        match engine.download_files(&mut fixed(&server, "old/", &["b.onnx"])) {
+        match engine.download_files(PackId::Maximum, &mut fixed(&server, "old/", &["b.onnx"])) {
             Err(Stop::Failed { code: "notFound", .. }) => {}
             other => panic!("{other:?}"),
         }
@@ -1227,7 +1392,7 @@ mod tests {
         use ring::signature::KeyPair;
         let (_tmp, engine) = engine_with(vec![pack_file("a.onnx", b"a")]);
         assert_eq!(engine.download_model_pack().unwrap_err().code(), "plusRequired");
-        assert_eq!(engine.model_urls().unwrap_err().code(), "plusRequired");
+        assert_eq!(engine.model_urls(PackId::Maximum).unwrap_err().code(), "plusRequired");
         assert_eq!(engine.model_pack().state, ModelPackState::Absent, "nothing started");
 
         let pelli = fake_pelli(|req| match (req.path.as_str(), req.authorization.as_deref()) {
@@ -1243,7 +1408,7 @@ mod tests {
         let account = crate::pelli::Account { plus: true, ..Default::default() };
         engine.kv_set("pelli.token", "pro").unwrap();
         engine.kv_set("pelli.account", &serde_json::to_string(&account).unwrap()).unwrap();
-        let urls = engine.model_urls().unwrap();
+        let urls = engine.model_urls(PackId::Maximum).unwrap();
         assert_eq!(urls["a.onnx"], "https://s3.example/a?sig=1");
         let req = pelli.requests().last().cloned().unwrap();
         let arch = cull_ml::arch();
@@ -1257,7 +1422,7 @@ mod tests {
         let token = sign_token(&serde_json::json!({ "v": 1, "lid": "l", "dev": engine.device_hash(), "iat": 1 }));
         engine.kv_set("plus.license", &serde_json::json!({ "key": "K", "token": token }).to_string()).unwrap();
         engine.auth_logout().unwrap();
-        engine.model_urls().unwrap();
+        engine.model_urls(PackId::Maximum).unwrap();
         let req = pelli.requests().last().cloned().unwrap();
         assert_eq!((req.authorization, req.body), (None, serde_json::json!({ "license": token, "arch": arch })));
         // Pelli says no (the plan lapsed meanwhile): plusRequired, and the
@@ -1265,7 +1430,7 @@ mod tests {
         engine.kv_set("pelli.token", "lapsed").unwrap();
         engine.kv_set("pelli.account", &serde_json::to_string(&account).unwrap()).unwrap();
         engine.kv_delete("plus.license").unwrap();
-        assert_eq!(engine.model_urls().unwrap_err().code(), "plusRequired");
+        assert_eq!(engine.model_urls(PackId::Maximum).unwrap_err().code(), "plusRequired");
         assert_eq!(engine.download_model_pack().unwrap_err().code(), "plusRequired");
         assert_eq!(engine.model_pack().state, ModelPackState::Absent);
     }
@@ -1293,7 +1458,7 @@ mod tests {
             }
         });
         with_plus_account(&engine, &pelli);
-        assert_eq!(engine.model_urls().unwrap().len(), 1);
+        assert_eq!(engine.model_urls(PackId::Maximum).unwrap().len(), 1);
         let bodies: Vec<serde_json::Value> = pelli.requests().into_iter().map(|r| r.body).collect();
         assert_eq!(bodies, [serde_json::json!({ "arch": cull_ml::arch() }), serde_json::json!({})]);
 
@@ -1489,6 +1654,7 @@ mod tests {
         engine.set_telemetry_sender(sender.clone());
         // Live: shown, logged, and the telemetry event anonymous.
         engine.pack_failed_on(
+            PackId::Maximum,
             "download",
             "internal",
             Some("a.onnx"),
@@ -1506,7 +1672,7 @@ mod tests {
         engine.kv_set("pelli.token", "pro").unwrap();
         let account = crate::pelli::Account { plus: true, ..Default::default() };
         engine.kv_set("pelli.account", &serde_json::to_string(&account).unwrap()).unwrap();
-        engine.pack_failed_on("prepare", "nonsense", Some("not-a-model"), "x".into());
+        engine.pack_failed_on(PackId::Maximum, "prepare", "nonsense", Some("not-a-model"), "x".into());
         let payloads = sender.payloads();
         assert_eq!(
             payloads[0]["props"],
@@ -1542,7 +1708,7 @@ mod tests {
             ModelPackState::Downloading { received_bytes: 0, total_bytes: 1, bytes_per_second: None };
         let e2 = engine.clone();
         let mut source = fixed(&server, "", &["a.onnx"]);
-        let worker = std::thread::spawn(move || e2.download_files(&mut source));
+        let worker = std::thread::spawn(move || e2.download_files(PackId::Maximum, &mut source));
         let part = engine.pack.dir.join("a.onnx.part");
         let t = Instant::now();
         while stamp(&part).is_none_or(|s| s.size < 50_000) && t.elapsed() < Duration::from_secs(10) {
@@ -1561,7 +1727,7 @@ mod tests {
         }
         // The engine reopened on the same folder offers to resume.
         engine.pack.cancel.store(false, Ordering::SeqCst);
-        engine.download_files(&mut fixed(&server, "", &["a.onnx"])).expect("resume");
+        engine.download_files(PackId::Maximum, &mut fixed(&server, "", &["a.onnx"])).expect("resume");
         assert_eq!(std::fs::read(engine.pack.dir.join("a.onnx")).unwrap(), a);
         assert!(server.ranges.lock().last().unwrap().1 >= 50_000);
     }

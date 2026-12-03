@@ -64,6 +64,11 @@ fn arg<T: DeserializeOwned>(args: &Value, name: &str) -> Result<T> {
         .map_err(|e| EngineError::Remote { code: "invalidArgument".into(), message: format!("{name}: {e}") })
 }
 
+/// The optional pack a command is about: the Maximum pack when absent.
+fn pack_arg(args: &Value) -> Result<crate::modelpack::PackId> {
+    Ok(arg::<Option<crate::modelpack::PackId>>(args, "pack")?.unwrap_or_default())
+}
+
 fn ok<T: Serialize>(v: T) -> Result<Value> {
     Ok(serde_json::to_value(v)?)
 }
@@ -135,13 +140,24 @@ pub fn dispatch(engine: &Arc<Engine>, host: &dyn Host, command: &str, args: &Val
             ok(engine.get_settings())
         }
 
-        "model_pack" => ok(engine.model_pack()),
+        // `pack`: "maximum" (the default, as before the advisor) or "advisor".
+        "model_pack" => ok(engine.pack_view(pack_arg(args)?)),
         "download_model_pack" => {
-            engine.download_model_pack()?;
+            engine.download_pack(pack_arg(args)?)?;
             Ok(Value::Null)
         }
-        "cancel_model_pack" => ok(engine.cancel_model_pack()),
-        "remove_model_pack" => ok(engine.remove_model_pack()?),
+        "cancel_model_pack" => ok(engine.cancel_pack(pack_arg(args)?)),
+        "remove_model_pack" => ok(engine.remove_pack(pack_arg(args)?)?),
+
+        "advisor_status" => ok(engine.advisor_status()),
+        "advise" => {
+            let upcoming = arg::<Option<Vec<String>>>(args, "upcoming")?.unwrap_or_default();
+            ok(engine.advise(&arg::<String>(args, "projectId")?, &arg::<String>(args, "photoId")?, &upcoming)?)
+        }
+        "stop_advice" => {
+            engine.stop_advice();
+            Ok(Value::Null)
+        }
 
         "auth_status" => ok(engine.auth_status()),
         "auth_start" => {
