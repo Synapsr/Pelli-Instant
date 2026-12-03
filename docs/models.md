@@ -206,8 +206,10 @@ like the Maximum pack (same states, same codes, same resume), into
 | **Qwen3.5-4B vision encoder and projector**, Q8_0 (GGUF by ggml-org) | `qwen35-4b-mmproj` | `mmproj-Qwen3.5-4B-Q8_0.gguf` | 367 MB | Apache-2.0 | Turns the photo into the model's input. |
 
 They are GGUF files, run by llama.cpp in the `pelli-advisor` helper
-([`crates/cull-advisor`](../crates/cull-advisor/README.md)), on the GPU (Metal on a Mac), not by
-ONNX Runtime: a separate process, started when the advisor first comments,
+([`crates/cull-advisor`](../crates/cull-advisor/README.md)), not by ONNX Runtime: on the GPU, Metal
+on a Mac and Vulkan on Windows (the graphics card's own memory as far as it
+holds the model, the rest on the processor), on the processor when there is
+no usable GPU. A separate process, started when the advisor first comments,
 stopped 5 minutes after the last photo, and gone with the app. Their
 upstream is pinned in the manifest's `source` (Hugging Face
 `ggml-org/Qwen3.5-4B-GGUF` at `8d43d974`), and Pelli hands out the links like
@@ -252,19 +254,39 @@ the direction of browsing, so most comments are there on arrival. The
 preparation of the pack comments a drawn image and measures the time here.
 
 **Whether a computer suits it** (`advisor/fit.rs`), said before the download:
-- an Apple Silicon Mac (the app runs on nothing else on a Mac);
+- a Mac: Apple Silicon (the app runs on nothing else on a Mac); the time a
+  photo is estimated from the chip (GPU computing power for the reading,
+  memory bandwidth for the writing, scaled from the M4);
+- a PC: what the helper finds (`pelli-advisor --devices`): a graphics card
+  of 6 GB or more holds the whole model (about 4 s a photo), a smaller one
+  part of it (about 10 s), an integrated GPU shares the computer's memory
+  (about 18 s), and without any the processor runs it (an M4's processor
+  takes 16 s; a PC's, 25 s on 16 threads to 75 s on 4): the app says so
+  (`noGpu`);
 - 16 GB of memory are comfortable; with 8 GB it works but the rest of the
-  computer slows down (the model takes about 4 GB); below, it does not run;
-- the time a photo is estimated from the chip (GPU computing power for the
-  reading, memory bandwidth for the writing, scaled from the M4); above 20 s
-  the app says it is slow;
-- Windows: not yet (llama.cpp with Vulkan, to build and measure).
+  computer slows down (the model takes about 4 GB), unless a graphics card
+  holds it; below 8 GB, it does not run;
+- above 20 s a photo the app says it is slow; the preparation of the pack
+  measures the real time, which then replaces the estimate.
+
+**Windows, two builds of the helper.** `pelli-advisor.exe` uses Vulkan, the
+graphics API that the drivers of NVIDIA, AMD and Intel GPUs install (no
+runtime to ship). A computer without it (no GPU driver, a virtual machine)
+cannot even start that build: the app then starts `pelli-advisor-cpu.exe`,
+built for the processor alone. When a graphics driver fails (the helper does
+not start on the GPU, or crashes on it), the app goes on on the processor,
+asks the photo again, and keeps doing so until the next version of the app
+(`advisor.cpu` in the library). The CI (`.github/workflows/advisor.yml`)
+builds both on a Windows runner and runs the model with them, and the Metal
+build on a Mac.
 
 **Known limits.** It writes from what it sees and what the engine measured,
 so it repeats the engine's rare mistakes (a jack-o'-lantern's "eyes"), and
 still sometimes says something the photo does not show (closed eyes on an
 open-eyed groom). The other languages than French and English use rules
-written in English. The helper is not built for Windows yet.
+written in English. On Windows the speed depends on the graphics card more
+than on a Mac, and the estimates there are rougher until the preparation
+measures it.
 
 ## Where they come from
 

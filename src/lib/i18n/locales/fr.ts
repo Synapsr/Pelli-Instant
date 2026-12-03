@@ -845,7 +845,7 @@ export const fr = {
         memoryTooLow: 'Il faut au moins 8 Go de mémoire, cet ordinateur en a {memory}.',
         slowChip: 'Ce processeur met environ {seconds} à commenter une photo.',
         intelMac: 'Le conseiller a besoin d’un Mac avec puce Apple (M1 ou plus récent).',
-        notYetOnThisSystem: 'Le conseiller arrive bientôt sur Windows.',
+        noGpu: 'Aucune carte graphique utilisable : le conseiller tournera sur le processeur, lentement.',
         helperMissing: 'Cette version de l’app ne contient pas le conseiller.',
       },
       install: 'Installer le conseiller',

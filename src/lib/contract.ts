@@ -626,15 +626,16 @@ export type AdviceState =
   | { status: 'failed'; code: string; message: string }
 
 export type AdvisorFitVerdict = 'good' | 'slow' | 'unsupported'
-export type AdvisorFitReason = 'memoryLow' | 'memoryTooLow' | 'slowChip' | 'intelMac' | 'notYetOnThisSystem' | 'helperMissing'
+/** `noGpu`: no usable graphics card, the processor runs the model (slow) */
+export type AdvisorFitReason = 'memoryLow' | 'memoryTooLow' | 'slowChip' | 'noGpu' | 'intelMac' | 'helperMissing'
 
 /** Whether this computer suits the advisor, said before its download. */
 export interface AdvisorFit {
   verdict: AdvisorFitVerdict
   reasons: AdvisorFitReason[]
   memoryBytes: number | null
-  /** "Apple M4 Pro"; null when unknown */
-  chip: string | null
+  /** what runs the model: "Apple M4 Pro", "NVIDIA GeForce RTX 4070", the processor's name; null when unknown */
+  device: string | null
   /** seconds a photo, estimated from the processor */
   estimatedSeconds: number | null
   /** seconds a photo, measured on this computer once the pack is prepared */

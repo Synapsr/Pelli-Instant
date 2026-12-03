@@ -60,7 +60,7 @@ function adviceFor(language: Language, photoId: string, a: Assessment): Advice {
 
 /**
  * The local advisor in the mock engine: its pack (`?mockAdvisor=ready|absent|downloading`),
- * this computer (`?mockFit=good|slow|unsupported`) and comments that take a few
+ * this computer (`?mockFit=good|slow|nogpu|unsupported`) and comments that take a few
  * seconds, the photo on screen first, then the next ones.
  */
 export function createMockAdvisor(d: MockAdvisorDeps) {
@@ -78,9 +78,11 @@ export function createMockAdvisor(d: MockAdvisorDeps) {
 
   const fit = (): AdvisorFit => {
     if (fitParam === 'unsupported')
-      return { verdict: 'unsupported', reasons: ['memoryTooLow'], memoryBytes: 4 * 1024 ** 3, chip: 'Apple M1', estimatedSeconds: 15, measuredSeconds: null }
-    if (fitParam === 'slow') return { verdict: 'slow', reasons: ['memoryLow'], memoryBytes: 8 * 1024 ** 3, chip: 'Apple M1', estimatedSeconds: 15, measuredSeconds: measured }
-    return { verdict: 'good', reasons: [], memoryBytes: 32 * 1024 ** 3, chip: 'Apple M4', estimatedSeconds: 9, measuredSeconds: measured }
+      return { verdict: 'unsupported', reasons: ['memoryTooLow'], memoryBytes: 4 * 1024 ** 3, device: 'Apple M1', estimatedSeconds: 15, measuredSeconds: null }
+    if (fitParam === 'nogpu')
+      return { verdict: 'slow', reasons: ['noGpu'], memoryBytes: 16 * 1024 ** 3, device: 'AMD Ryzen 5 5600H with Radeon Graphics', estimatedSeconds: 50, measuredSeconds: measured }
+    if (fitParam === 'slow') return { verdict: 'slow', reasons: ['memoryLow'], memoryBytes: 8 * 1024 ** 3, device: 'Apple M1', estimatedSeconds: 15, measuredSeconds: measured }
+    return { verdict: 'good', reasons: [], memoryBytes: 32 * 1024 ** 3, device: 'Apple M4', estimatedSeconds: 9, measuredSeconds: measured }
   }
   const pack = (): ModelPack => ({ id: 'advisor', sizeBytes: ADVISOR_BYTES, diskBytes: ADVISOR_BYTES, freeBytes: 182_000_000_000, state })
   const setState = (next: ModelPackState) => {

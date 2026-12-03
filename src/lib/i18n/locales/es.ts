@@ -847,7 +847,7 @@ export const es: Catalogue<typeof fr> = {
         memoryTooLow: 'Hacen falta al menos 8 GB de memoria; este ordenador tiene {memory}.',
         slowChip: 'Este procesador tarda unos {seconds} en comentar una foto.',
         intelMac: 'El asesor necesita un Mac con chip de Apple (M1 o posterior).',
-        notYetOnThisSystem: 'El asesor llegará pronto a Windows.',
+        noGpu: 'Ninguna tarjeta gráfica utilizable: el asesor funcionará con el procesador, despacio.',
         helperMissing: 'Esta versión de la app no incluye el asesor.',
       },
       install: 'Instalar el asesor',

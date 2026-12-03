@@ -847,7 +847,7 @@ export const de: Catalogue<typeof fr> = {
         memoryTooLow: 'Nötig sind mindestens 8 GB Arbeitsspeicher; dieser Computer hat {memory}.',
         slowChip: 'Dieser Prozessor braucht etwa {seconds}, um ein Foto zu kommentieren.',
         intelMac: 'Der Berater braucht einen Mac mit Apple-Chip (M1 oder neuer).',
-        notYetOnThisSystem: 'Der Berater kommt bald für Windows.',
+        noGpu: 'Keine nutzbare Grafikkarte: Der Berater läuft auf dem Prozessor, langsam.',
         helperMissing: 'Diese Version der App enthält den Berater nicht.',
       },
       install: 'Berater installieren',

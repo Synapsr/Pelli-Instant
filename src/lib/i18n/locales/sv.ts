@@ -847,7 +847,7 @@ export const sv: Catalogue<typeof fr> = {
         memoryTooLow: 'Det krävs minst 8 GB minne; den här datorn har {memory}.',
         slowChip: 'Den här processorn behöver cirka {seconds} för att kommentera en bild.',
         intelMac: 'Rådgivaren kräver en Mac med Apple-chip (M1 eller senare).',
-        notYetOnThisSystem: 'Rådgivaren kommer snart till Windows.',
+        noGpu: 'Inget användbart grafikkort: rådgivaren körs på processorn, långsamt.',
         helperMissing: 'Den här versionen av appen innehåller inte rådgivaren.',
       },
       install: 'Installera rådgivaren',

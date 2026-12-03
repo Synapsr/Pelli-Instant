@@ -8,13 +8,17 @@ and two weaknesses, in the app's language. This crate is two things:
   without compiling llama.cpp;
 - **`pelli-advisor`**, the helper that runs the model (feature `runtime`):
   llama.cpp through [`llama-cpp-2`](https://github.com/utilityai/llama-cpp-rs),
-  statically linked and compiled in release mode, with Metal on a Mac (its
-  shaders embedded). No OpenMP, so nothing to install next to it: an 11 MB
-  binary that links only system frameworks.
+  statically linked and compiled in release mode. On a Mac with Metal (its
+  shaders embedded): an 11 MB binary that links only system frameworks. On
+  Windows two builds: with Vulkan (feature `vulkan`, the Vulkan SDK to
+  build, the runtime that GPU drivers install to start), and for the
+  processor alone (`pelli-advisor-cpu.exe`), which the app starts where the
+  first cannot. No OpenMP: nothing to install next to them.
 
 ```sh
 cargo build --release -p cull-advisor --features runtime   # needs CMake
-node scripts/build-advisor.mjs                             # + copies it for the installer (sidecar)
+node scripts/build-advisor.mjs                             # + copies it (them, on Windows) for the installer
+node scripts/advisor-smoke.mjs --bin target/release/pelli-advisor --model … --mmproj …   # the model runs
 ```
 
 ## Why a separate process
@@ -31,8 +35,15 @@ It opens no port and writes no file.
 The engine starts it with the pack's two files:
 
 ```text
-pelli-advisor --model Qwen3.5-4B-Q4_K_M.gguf --mmproj mmproj-Qwen3.5-4B-Q8_0.gguf [--ctx 4096] [--threads 4]
+pelli-advisor --model Qwen3.5-4B-Q4_K_M.gguf --mmproj mmproj-Qwen3.5-4B-Q8_0.gguf [--ctx 4096] [--threads 4] [--cpu]
+pelli-advisor --devices      # what can run the model here, one JSON array
 ```
+
+The model's layers go on the GPU as far as its free memory allows, keeping
+1.5 GB for the vision encoder and the computation (llama.cpp's own fitting:
+every layer on a Mac or a 6 GB card, some on a smaller one), else on the
+processor; `--cpu` keeps everything on the processor (the engine's fallback
+when a graphics driver fails).
 
 then writes one JSON `Request` per line on its standard input and reads one
 JSON `Event` per line on its standard output (llama.cpp's own messages go to
@@ -40,7 +51,7 @@ the standard error):
 
 ```text
 → {"type":"run","id":1,"system":"…","user":"<__media__>\nFACTS…","image":{"width":866,"height":577,"rgb":"<base64>"},"schema":{…},"sampling":{…}}
-← {"type":"ready","loadMs":2362,"nCtx":4096}          once, after loading
+← {"type":"ready","loadMs":2362,"nCtx":4096,"device":"Apple M4"}   once, after loading
 ← {"type":"started","id":1}
 ← {"type":"writing","id":1,"promptMs":2900}
 ← {"type":"progress","id":1,"tokens":8}               every 8 tokens

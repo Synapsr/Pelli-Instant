@@ -1,9 +1,10 @@
 //! `pelli-advisor`: runs the local photo advisor's vision model for the
 //! engine (protocol in `lib.rs`). One model, one image at a time, llama.cpp
-//! on the GPU (Metal on a Mac).
+//! on the GPU (Metal on a Mac, Vulkan on Windows), on the processor when
+//! there is no usable GPU.
 
 use base64::Engine as _;
-use cull_advisor::{Event, Image, Request, RunRequest, Timings, MEDIA_MARKER};
+use cull_advisor::{Device, DeviceKind, Event, Image, Request, RunRequest, Timings, MEDIA_MARKER};
 use llama_cpp_2::context::params::LlamaContextParams;
 use llama_cpp_2::context::session::{LlamaStateSeqFlags, SeqState};
 use llama_cpp_2::context::LlamaContext;
@@ -16,6 +17,8 @@ use llama_cpp_2::sampling::LlamaSampler;
 use llama_cpp_2::token::data::LlamaTokenData;
 use llama_cpp_2::token::data_array::LlamaTokenDataArray;
 use llama_cpp_2::token::LlamaToken;
+use llama_cpp_2::{list_llama_ggml_backend_devices, LlamaBackendDeviceType};
+use std::ffi::CString;
 use std::io::{BufRead, Write};
 use std::num::NonZeroU32;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -28,16 +31,25 @@ const N_BATCH: u32 = 1024;
 const PROGRESS_EVERY: u32 = 8;
 /// No run is ever cancelled: ids start at 1.
 const NOT_CANCELLED: u64 = 0;
+/// GPU memory kept free beyond the model's layers when fitting them: the
+/// vision encoder (0.4 GB) and the compute buffers of a 0.5 MP image.
+const GPU_MARGIN: usize = 1_536 * 1024 * 1024;
+/// llama.cpp's `GGML_LOG_LEVEL_ERROR`.
+const LOG_ERRORS: u32 = 4;
 
 struct Args {
     model: String,
     mmproj: String,
     n_ctx: u32,
     threads: i32,
+    devices: bool,
+    /// Never the GPU (the engine's fallback when a graphics driver fails).
+    cpu: bool,
 }
 
 fn parse_args() -> Result<Args, String> {
-    let mut args = Args { model: String::new(), mmproj: String::new(), n_ctx: 4096, threads: 4 };
+    let mut args =
+        Args { model: String::new(), mmproj: String::new(), n_ctx: 4096, threads: 4, devices: false, cpu: false };
     let mut it = std::env::args().skip(1);
     while let Some(a) = it.next() {
         let mut value = || it.next().ok_or_else(|| format!("{a} needs a value"));
@@ -50,13 +62,13 @@ fn parse_args() -> Result<Args, String> {
                 println!("pelli-advisor {}", env!("CARGO_PKG_VERSION"));
                 std::process::exit(0);
             }
+            "--devices" => args.devices = true,
+            "--cpu" => args.cpu = true,
             other => return Err(format!("unknown argument {other}")),
         }
     }
-    if args.model.is_empty() || args.mmproj.is_empty() {
-        return Err(
-            "usage: pelli-advisor --model <model.gguf> --mmproj <projector.gguf> [--ctx 4096] [--threads 4]".into()
-        );
+    if !args.devices && (args.model.is_empty() || args.mmproj.is_empty()) {
+        return Err("usage: pelli-advisor --model <model.gguf> --mmproj <projector.gguf> [--ctx 4096] [--threads 4] [--cpu]\n       pelli-advisor --devices".into());
     }
     Ok(args)
 }
@@ -78,10 +90,90 @@ fn main() {
             std::process::exit(2);
         }
     };
+    if args.devices {
+        match devices() {
+            Ok(list) => println!("{}", serde_json::to_string(&list).unwrap_or_else(|_| "[]".into())),
+            Err(e) => {
+                eprintln!("{e}");
+                std::process::exit(1);
+            }
+        }
+        return;
+    }
     if let Err(message) = run(args) {
         send(&Event::Failed { id: None, message });
         std::process::exit(1);
     }
+}
+
+fn kind_of(t: LlamaBackendDeviceType) -> DeviceKind {
+    match t {
+        LlamaBackendDeviceType::Gpu => DeviceKind::Gpu,
+        LlamaBackendDeviceType::IntegratedGpu => DeviceKind::IntegratedGpu,
+        LlamaBackendDeviceType::Cpu => DeviceKind::Cpu,
+        LlamaBackendDeviceType::Accelerator => DeviceKind::Accelerator,
+        LlamaBackendDeviceType::Unknown => DeviceKind::Other,
+    }
+}
+
+/// What can run the model here (`--devices`): GPUs with their memory, and
+/// the processor. The engine says from it whether the computer suits the
+/// advisor, before its download.
+fn devices() -> Result<Vec<Device>, String> {
+    let mut backend = LlamaBackend::init().map_err(|e| format!("llama.cpp: {e}"))?;
+    backend.void_logs();
+    Ok(list_llama_ggml_backend_devices()
+        .into_iter()
+        .map(|d| Device {
+            name: d.name,
+            description: d.description,
+            kind: kind_of(d.device_type),
+            memory_total: d.memory_total as u64,
+            memory_free: d.memory_free as u64,
+        })
+        .collect())
+}
+
+/// The device the model runs on, for the engine's log and its speed notes.
+fn device_used(gpu: bool) -> String {
+    let all = list_llama_ggml_backend_devices();
+    let pick = |t| all.iter().find(|d| d.device_type == t).map(|d| d.description.clone());
+    let name = if gpu {
+        pick(LlamaBackendDeviceType::Gpu).or_else(|| pick(LlamaBackendDeviceType::IntegratedGpu))
+    } else {
+        None
+    };
+    name.or_else(|| pick(LlamaBackendDeviceType::Cpu)).unwrap_or_else(|| "CPU".into())
+}
+
+fn context_params(args: &Args) -> LlamaContextParams {
+    LlamaContextParams::default()
+        .with_n_ctx(NonZeroU32::new(args.n_ctx))
+        .with_n_batch(N_BATCH)
+        .with_n_ubatch(512)
+        .with_n_seq_max(1)
+        .with_n_threads(args.threads)
+        .with_n_threads_batch(args.threads)
+}
+
+/// The model, on the GPU as far as its free memory allows (every layer on a
+/// Mac or a large graphics card, some of them on a small one), else on the
+/// processor. `true` when some layers are on a GPU.
+fn load_model(backend: &LlamaBackend, args: &Args) -> Result<(LlamaModel, bool), String> {
+    let path = CString::new(args.model.as_str()).map_err(|e| e.to_string())?;
+    let mut params = Box::pin(LlamaModelParams::default());
+    let mut cparams = context_params(args);
+    let mut margins = vec![GPU_MARGIN; llama_cpp_2::max_devices().max(1)];
+    if !args.cpu && params.as_mut().fit_params(&path, &mut cparams, &mut margins, args.n_ctx, LOG_ERRORS).is_ok() {
+        match LlamaModel::load_from_file(backend, &args.model, &params) {
+            Ok(m) => return Ok((m, params.n_gpu_layers() != 0)),
+            Err(e) => eprintln!("pelli-advisor: on the GPU: {e}; on the processor instead"),
+        }
+    }
+    let cpu = LlamaModelParams::default().with_n_gpu_layers(0);
+    let model =
+        LlamaModel::load_from_file(backend, &args.model, &cpu).map_err(|e| format!("cannot load the model: {e}"))?;
+    Ok((model, false))
 }
 
 /// The system part of the prompt, kept evaluated between runs, and the rest
@@ -98,26 +190,22 @@ fn run(args: Args) -> Result<(), String> {
     let started = Instant::now();
     let mut backend = LlamaBackend::init().map_err(|e| format!("llama.cpp: {e}"))?;
     backend.void_logs();
-    // Every layer on the GPU (unified memory on Apple Silicon).
-    let model_params = LlamaModelParams::default().with_n_gpu_layers(1000);
-    let model = LlamaModel::load_from_file(&backend, &args.model, &model_params)
-        .map_err(|e| format!("cannot load the model: {e}"))?;
-    let ctx_params = LlamaContextParams::default()
-        .with_n_ctx(NonZeroU32::new(args.n_ctx))
-        .with_n_batch(N_BATCH)
-        .with_n_ubatch(512)
-        .with_n_seq_max(1)
-        .with_n_threads(args.threads)
-        .with_n_threads_batch(args.threads);
-    let mut ctx = model.new_context(&backend, ctx_params).map_err(|e| format!("cannot create the context: {e}"))?;
-    let mtmd_params =
-        MtmdContextParams { use_gpu: true, print_timings: false, n_threads: args.threads, ..Default::default() };
-    let mut mtmd = MtmdContext::init_from_file(&args.mmproj, &model, &mtmd_params)
-        .map_err(|e| format!("cannot load the vision projector: {e}"))?;
+    let (model, gpu) = load_model(&backend, &args)?;
+    let mut ctx =
+        model.new_context(&backend, context_params(&args)).map_err(|e| format!("cannot create the context: {e}"))?;
+    let projector = |use_gpu| {
+        let params = MtmdContextParams { use_gpu, print_timings: false, n_threads: args.threads, ..Default::default() };
+        MtmdContext::init_from_file(&args.mmproj, &model, &params)
+    };
+    let mut mtmd = match projector(gpu) {
+        Ok(m) => m,
+        Err(_) if gpu => projector(false).map_err(|e| format!("cannot load the vision projector: {e}"))?,
+        Err(e) => return Err(format!("cannot load the vision projector: {e}")),
+    };
     if !mtmd.support_vision() {
         return Err("the projector has no vision encoder".into());
     }
-    send(&Event::Ready { load_ms: started.elapsed().as_millis() as u64, n_ctx: ctx.n_ctx() });
+    send(&Event::Ready { load_ms: started.elapsed().as_millis() as u64, n_ctx: ctx.n_ctx(), device: device_used(gpu) });
 
     // Requests arrive on their own thread, so that a cancel reaches a run
     // under way; the standard input closing ends the helper.

@@ -847,7 +847,7 @@ export const pt: Catalogue<typeof fr> = {
         memoryTooLow: 'É preciso ter pelo menos 8 GB de memória; este computador tem {memory}.',
         slowChip: 'Este processador leva cerca de {seconds} para comentar uma foto.',
         intelMac: 'O consultor precisa de um Mac com chip da Apple (M1 ou mais recente).',
-        notYetOnThisSystem: 'O consultor chega em breve ao Windows.',
+        noGpu: 'Nenhuma placa de vídeo utilizável: o consultor vai rodar no processador, devagar.',
         helperMissing: 'Esta versão do app não inclui o consultor.',
       },
       install: 'Instalar o consultor',

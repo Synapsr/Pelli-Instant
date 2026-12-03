@@ -7,7 +7,8 @@
 //! the model files:
 //!
 //! ```text
-//! pelli-advisor --model <model.gguf> --mmproj <projector.gguf> [--ctx 4096] [--threads 4]
+//! pelli-advisor --model <model.gguf> --mmproj <projector.gguf> [--ctx 4096] [--threads 4] [--cpu]
+//! pelli-advisor --devices      # what can run the model here, as JSON ([`Device`])
 //! ```
 //!
 //! then writes one JSON [`Request`] per line on its standard input and reads
@@ -83,11 +84,14 @@ pub struct Sampling {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Event {
-    /// The model is loaded and runs on this computer.
+    /// The model is loaded and runs on this computer, on `device` (the GPU
+    /// that has some of its layers, else the processor).
     #[serde(rename_all = "camelCase")]
     Ready {
         load_ms: u64,
         n_ctx: u32,
+        #[serde(default)]
+        device: String,
     },
     /// Run `id` started: the image and the prompt are being read.
     Started {
@@ -117,6 +121,31 @@ pub enum Event {
         id: Option<u64>,
         message: String,
     },
+}
+
+/// What can run the model, as `pelli-advisor --devices` prints it (one JSON
+/// array on the standard output).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Device {
+    pub name: String,
+    /// "NVIDIA GeForce RTX 4070", "Apple M4", the processor's name…
+    pub description: String,
+    pub kind: DeviceKind,
+    /// Bytes; for a GPU, its own memory (a share of the computer's for an
+    /// integrated one or a Mac).
+    pub memory_total: u64,
+    pub memory_free: u64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DeviceKind {
+    Gpu,
+    IntegratedGpu,
+    Cpu,
+    Accelerator,
+    Other,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

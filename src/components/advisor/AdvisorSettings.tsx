@@ -52,7 +52,7 @@ function ComputerCard({ fit }: { fit: AdvisorFit }) {
   const seconds = fit.measuredSeconds ?? fit.estimatedSeconds
   const tone = { good: 'text-success', slow: 'text-warning', unsupported: 'text-danger' }[fit.verdict]
   const Icon = { good: CircleCheck, slow: AlertTriangle, unsupported: XCircle }[fit.verdict]
-  const machine = [fit.chip, fit.memoryBytes ? formatMemory(fit.memoryBytes) : null].filter(Boolean).join(' · ')
+  const machine = [fit.device, fit.memoryBytes ? formatMemory(fit.memoryBytes) : null].filter(Boolean).join(' · ')
   return (
     <div className="rounded-2xl border border-white/[0.07] p-4">
       <div className="flex items-center gap-2.5">

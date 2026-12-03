@@ -1,14 +1,20 @@
 //! Whether this computer suits the advisor, said before its 3.4 GB download:
-//! memory, processor, and the time a photo should take. Once the pack is
-//! prepared, the time measured here replaces the estimate.
+//! memory, what runs the model, and the time a photo should take. Once the
+//! pack is prepared, the time measured here replaces the estimate.
 //!
-//! The model takes about 4 GB of memory while it works (3.3 GB on the GPU of
-//! a Mac, which shares the computer's memory). 16 GB leave room for the rest;
-//! with 8 GB the computer slows down while it comments. The estimate scales
-//! what an M4 (10-core GPU) measures, about 8 s a photo (3 s to read the
-//! photo, 5 s to write), with the GPU's computing power for the reading and
-//! its memory bandwidth for the writing.
+//! - **Mac** (Apple Silicon): Metal on the chip's GPU, which shares the
+//!   computer's memory. The model takes about 4 GB while it works: 16 GB
+//!   leave room for the rest, with 8 GB the computer slows down. The estimate
+//!   scales what an M4 (10-core GPU) measures, about 8 s a photo (3 s to read
+//!   the photo, 5 s to write), with the GPU's computing power for the reading
+//!   and its memory bandwidth for the writing.
+//! - **Windows**: Vulkan on the graphics card the helper finds
+//!   (`pelli-advisor --devices`). A card with 6 GB holds the whole model (a
+//!   few seconds a photo); a smaller one holds part of it; an integrated GPU
+//!   shares the computer's memory; without any, the processor runs it (an M4's
+//!   processor takes 16 s a photo, a usual PC two or three times as long).
 
+use cull_advisor::{Device, DeviceKind};
 use serde::Serialize;
 
 /// Seconds an M4 takes to read a photo and its facts, and to write.
@@ -34,16 +40,17 @@ pub enum FitVerdict {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum FitReason {
-    /// 8 to 16 GB of memory: the rest of the computer slows down.
+    /// 8 to 16 GB of memory, and no graphics card that holds the model: the
+    /// rest of the computer slows down.
     MemoryLow,
     /// Less than 8 GB.
     MemoryTooLow,
     /// A photo should take more than about 20 s.
     SlowChip,
+    /// No usable GPU: the processor runs the model.
+    NoGpu,
     /// A Mac with an Intel processor.
     IntelMac,
-    /// Windows and Linux: not available yet.
-    NotYetOnThisSystem,
     /// This build of the app has no `pelli-advisor` helper.
     HelperMissing,
 }
@@ -55,9 +62,10 @@ pub struct AdvisorFit {
     pub verdict: FitVerdict,
     pub reasons: Vec<FitReason>,
     pub memory_bytes: Option<u64>,
-    /// "Apple M4 Pro"; `None` when unknown.
-    pub chip: Option<String>,
-    /// Seconds a photo, estimated from the processor.
+    /// What runs the model: "Apple M4 Pro", "NVIDIA GeForce RTX 4070", the
+    /// processor's name; `None` when unknown.
+    pub device: Option<String>,
+    /// Seconds a photo, estimated from the hardware.
     pub estimated_seconds: Option<f32>,
     /// Seconds a photo, measured on this computer.
     pub measured_seconds: Option<f32>,
@@ -96,6 +104,25 @@ pub(crate) fn estimate_seconds(chip: &str) -> Option<f32> {
     Some(s.round().max(2.0))
 }
 
+/// What runs the model on a PC, from the helper's devices: the graphics card
+/// (the largest), an integrated GPU, else the processor; its name and the
+/// seconds a photo should take.
+fn pc_device(devices: &[Device], logical_cores: usize) -> (Option<String>, f32, bool) {
+    let largest = |kind| devices.iter().filter(|d| d.kind == kind).max_by_key(|d| d.memory_total);
+    if let Some(card) = largest(DeviceKind::Gpu) {
+        // The model's layers, its context and the image: about 4.5 GB.
+        let s = if card.memory_total >= 6 * GB { 4.0 } else { 10.0 };
+        return (Some(card.description.clone()), s, true);
+    }
+    if let Some(igpu) = largest(DeviceKind::IntegratedGpu) {
+        return (Some(igpu.description.clone()), 18.0, true);
+    }
+    let cpu = devices.iter().find(|d| d.kind == DeviceKind::Cpu).map(|d| d.description.clone());
+    // 25 s on 16 logical cores, slower with fewer.
+    let s = 25.0 * (16.0 / logical_cores.max(1) as f32).clamp(0.6, 3.0);
+    (cpu, s.round(), false)
+}
+
 /// The processor's name ("Apple M4 Pro"), from `machdep.cpu.brand_string`.
 #[cfg(target_os = "macos")]
 fn chip_name() -> Option<String> {
@@ -120,45 +147,62 @@ fn chip_name() -> Option<String> {
     None
 }
 
-/// What this computer can expect, `helper` saying whether this build has
-/// the `pelli-advisor` helper, `measured` the seconds a photo measured here.
-pub(crate) fn fit(helper: bool, measured: Option<f32>) -> AdvisorFit {
-    let memory = crate::system::total_memory_bytes();
-    let chip = chip_name();
-    let estimated = chip.as_deref().and_then(estimate_seconds);
-    let mut reasons = Vec::new();
-    let mut verdict = FitVerdict::Good;
-    let mut worst = |v: FitVerdict, r: FitReason| {
-        reasons.push(r);
-        verdict = match (verdict, v) {
-            (FitVerdict::Unsupported, _) | (_, FitVerdict::Unsupported) => FitVerdict::Unsupported,
-            (FitVerdict::Slow, _) | (_, FitVerdict::Slow) => FitVerdict::Slow,
-            _ => FitVerdict::Good,
-        };
-    };
-    if cfg!(target_os = "macos") {
-        if std::env::consts::ARCH != "aarch64" {
-            worst(FitVerdict::Unsupported, FitReason::IntelMac);
-        }
-    } else if !helper {
-        worst(FitVerdict::Unsupported, FitReason::NotYetOnThisSystem);
+/// The verdict from what was found: the worst of the reasons.
+fn verdict_of(reasons: &[(FitVerdict, FitReason)]) -> FitVerdict {
+    if reasons.iter().any(|(v, _)| *v == FitVerdict::Unsupported) {
+        FitVerdict::Unsupported
+    } else if reasons.iter().any(|(v, _)| *v == FitVerdict::Slow) {
+        FitVerdict::Slow
+    } else {
+        FitVerdict::Good
     }
-    if cfg!(target_os = "macos") && !helper && std::env::consts::ARCH == "aarch64" {
-        worst(FitVerdict::Unsupported, FitReason::HelperMissing);
+}
+
+/// What this computer can expect: `devices` from the helper (`None` when
+/// this build has no helper, or none of its builds answered), `measured`
+/// the seconds a photo measured here.
+pub(crate) fn fit(devices: Option<&[Device]>, measured: Option<f32>) -> AdvisorFit {
+    let memory = crate::system::total_memory_bytes();
+    let mut found: Vec<(FitVerdict, FitReason)> = Vec::new();
+    let (device, estimated, holds_model) = if cfg!(target_os = "macos") {
+        if std::env::consts::ARCH != "aarch64" {
+            found.push((FitVerdict::Unsupported, FitReason::IntelMac));
+        }
+        let chip = chip_name();
+        let estimated = chip.as_deref().and_then(estimate_seconds);
+        // The GPU shares the computer's memory.
+        (chip, estimated, false)
+    } else {
+        match devices {
+            Some(list) => {
+                let (name, s, gpu) = pc_device(list, crate::system::cpu_cores());
+                if !gpu {
+                    found.push((FitVerdict::Slow, FitReason::NoGpu));
+                }
+                // A card of 6 GB or more holds the whole model: the
+                // computer's memory is not used for it.
+                let holds = list.iter().any(|d| d.kind == DeviceKind::Gpu && d.memory_total >= 6 * GB);
+                (name, Some(s), holds)
+            }
+            None => (None, None, false),
+        }
+    };
+    if devices.is_none() && !(cfg!(target_os = "macos") && std::env::consts::ARCH != "aarch64") {
+        found.push((FitVerdict::Unsupported, FitReason::HelperMissing));
     }
     match memory {
-        Some(m) if m < 7 * GB => worst(FitVerdict::Unsupported, FitReason::MemoryTooLow),
-        Some(m) if m < 15 * GB => worst(FitVerdict::Slow, FitReason::MemoryLow),
+        Some(m) if m < 7 * GB => found.push((FitVerdict::Unsupported, FitReason::MemoryTooLow)),
+        Some(m) if m < 15 * GB && !holds_model => found.push((FitVerdict::Slow, FitReason::MemoryLow)),
         _ => {}
     }
-    if measured.or(estimated).is_some_and(|s| s > SLOW_SECONDS) {
-        worst(FitVerdict::Slow, FitReason::SlowChip);
+    if measured.or(estimated).is_some_and(|s| s > SLOW_SECONDS) && !found.iter().any(|(_, r)| *r == FitReason::NoGpu) {
+        found.push((FitVerdict::Slow, FitReason::SlowChip));
     }
     AdvisorFit {
-        verdict,
-        reasons,
+        verdict: verdict_of(&found),
+        reasons: found.iter().map(|(_, r)| *r).collect(),
         memory_bytes: memory,
-        chip,
+        device,
         estimated_seconds: estimated,
         measured_seconds: measured,
     }
@@ -167,6 +211,16 @@ pub(crate) fn fit(helper: bool, measured: Option<f32>) -> AdvisorFit {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn dev(kind: DeviceKind, description: &str, gb: u64) -> Device {
+        Device {
+            name: description.into(),
+            description: description.into(),
+            kind,
+            memory_total: gb * GB,
+            memory_free: gb * GB,
+        }
+    }
 
     #[test]
     fn estimates_follow_the_chip() {
@@ -180,10 +234,33 @@ mod tests {
     }
 
     #[test]
+    fn a_pc_is_judged_by_its_graphics_card() {
+        let cpu = dev(DeviceKind::Cpu, "AMD Ryzen 7 7700X", 32);
+        let rtx = dev(DeviceKind::Gpu, "NVIDIA GeForce RTX 4070", 12);
+        let small = dev(DeviceKind::Gpu, "NVIDIA GeForce GTX 1650", 4);
+        let iris = dev(DeviceKind::IntegratedGpu, "Intel(R) Iris(R) Xe Graphics", 8);
+        assert_eq!(
+            pc_device(&[cpu.clone(), iris.clone(), rtx.clone()], 16),
+            (Some("NVIDIA GeForce RTX 4070".into()), 4.0, true)
+        );
+        assert_eq!(pc_device(&[cpu.clone(), small], 16).1, 10.0);
+        assert_eq!(pc_device(&[cpu.clone(), iris], 8).0.as_deref(), Some("Intel(R) Iris(R) Xe Graphics"));
+        let (name, s, gpu) = pc_device(&[cpu], 8);
+        assert_eq!((name.as_deref(), gpu), (Some("AMD Ryzen 7 7700X"), false));
+        assert_eq!(s, 50.0);
+    }
+
+    #[test]
     fn this_computer_has_a_verdict() {
-        let f = fit(true, Some(30.0));
-        assert!(f.reasons.contains(&FitReason::SlowChip) || f.verdict == FitVerdict::Unsupported);
-        let json = serde_json::to_value(fit(false, None)).unwrap();
-        assert!(json["verdict"].is_string() && json["reasons"].is_array());
+        let devices = [dev(DeviceKind::Cpu, "CPU", 16)];
+        let f = fit(Some(&devices), Some(30.0));
+        assert!(
+            f.reasons.iter().any(|r| matches!(r, FitReason::SlowChip | FitReason::NoGpu))
+                || f.verdict == FitVerdict::Unsupported
+        );
+        let missing = fit(None, None);
+        assert!(missing.reasons.contains(&FitReason::HelperMissing) || missing.reasons.contains(&FitReason::IntelMac));
+        let json = serde_json::to_value(&missing).unwrap();
+        assert!(json["verdict"].is_string() && json["reasons"].is_array() && json.get("device").is_some());
     }
 }

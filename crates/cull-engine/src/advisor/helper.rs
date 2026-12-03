@@ -6,7 +6,7 @@
 
 use crate::redact::redact;
 use crossbeam_channel::{Receiver, RecvTimeoutError};
-use cull_advisor::{Event, Request};
+use cull_advisor::{Device, Event, Request};
 use parking_lot::Mutex;
 use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Write};
@@ -18,25 +18,77 @@ use std::time::{Duration, Instant};
 /// Last lines of the helper's standard error, for the failure message.
 const STDERR_LINES: usize = 12;
 
-/// The helper next to the app's executable (`Contents/MacOS` of the app,
-/// the install folder on Windows). Debug builds also take
-/// `PELLI_ADVISOR_BIN`, then the release build of the workspace
-/// (`cargo build --release -p cull-advisor --features runtime`).
-pub(crate) fn binary() -> Option<PathBuf> {
-    let name = if cfg!(windows) { "pelli-advisor.exe" } else { "pelli-advisor" };
+/// The helper's builds, to try in this order: on Windows the Vulkan one
+/// (`pelli-advisor.exe`, the GPU), then the processor's
+/// (`pelli-advisor-cpu.exe`, for a computer without Vulkan, where the first
+/// cannot even start); elsewhere one (Metal on a Mac). Next to the app's
+/// executable (`Contents/MacOS` of the app, the install folder on Windows).
+/// Debug builds take `PELLI_ADVISOR_BIN` instead when set, else also the
+/// release build of the workspace (`cargo build --release -p cull-advisor
+/// --features runtime`).
+pub(crate) fn binaries() -> Vec<PathBuf> {
+    let names: &[&str] =
+        if cfg!(windows) { &["pelli-advisor.exe", "pelli-advisor-cpu.exe"] } else { &["pelli-advisor"] };
+    let mut found = Vec::new();
     #[cfg(debug_assertions)]
     if let Some(p) = std::env::var_os("PELLI_ADVISOR_BIN").map(PathBuf::from).filter(|p| p.is_file()) {
-        return Some(p);
+        return vec![p];
     }
-    if let Some(p) = std::env::current_exe().ok().and_then(|e| Some(e.parent()?.join(name))).filter(|p| p.is_file()) {
-        return Some(p);
-    }
-    #[cfg(debug_assertions)]
-    {
-        let p = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/release").join(name);
-        if p.is_file() {
-            return Some(p);
+    let beside = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf));
+    for name in names {
+        if let Some(p) = beside.as_ref().map(|d| d.join(name)).filter(|p| p.is_file()) {
+            found.push(p);
+            continue;
         }
+        #[cfg(debug_assertions)]
+        {
+            let p = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/release").join(name);
+            if p.is_file() {
+                found.push(p);
+            }
+        }
+    }
+    found
+}
+
+/// How the helper runs the model.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Mode {
+    /// Never the GPU: after a graphics driver failed here.
+    pub cpu: bool,
+    pub threads: usize,
+}
+
+/// What can run the model on this computer (`pelli-advisor --devices`),
+/// from the first build that answers; `None` when none does.
+pub(crate) fn probe_devices(bins: &[PathBuf]) -> Option<Vec<Device>> {
+    for bin in bins {
+        let mut cmd = Command::new(bin);
+        cmd.arg("--devices").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x0800_0000);
+        }
+        let Ok(mut child) = cmd.spawn() else { continue };
+        let stdout = child.stdout.take();
+        let (tx, rx) = crossbeam_channel::bounded(1);
+        std::thread::spawn(move || {
+            let mut text = String::new();
+            if let Some(mut out) = stdout {
+                let _ = std::io::Read::read_to_string(&mut out, &mut text);
+            }
+            let _ = tx.send(text);
+        });
+        // A GPU driver can take a few seconds to answer; a stuck one is killed.
+        let text = rx.recv_timeout(Duration::from_secs(20)).unwrap_or_default();
+        let _ = child.kill();
+        let _ = child.wait();
+        let line = text.lines().rev().find(|l| l.trim_start().starts_with('['));
+        if let Some(list) = line.and_then(|l| serde_json::from_str::<Vec<Device>>(l).ok()) {
+            return Some(list);
+        }
+        log::info!("advisor: {} lists no device", bin.file_name().map(|n| n.to_string_lossy()).unwrap_or_default());
     }
     None
 }
@@ -57,10 +109,21 @@ pub(crate) struct Helper {
 
 impl Helper {
     /// Start the helper and wait for its model to load (`Ready`): the load
-    /// time in milliseconds. Errors carry what the helper said.
-    pub(crate) fn start(bin: &Path, model: &Path, mmproj: &Path, timeout: Duration) -> Result<(Helper, u64), String> {
+    /// time in milliseconds and the device it runs on. Errors carry what the
+    /// helper said.
+    pub(crate) fn start(
+        bin: &Path,
+        model: &Path,
+        mmproj: &Path,
+        mode: Mode,
+        timeout: Duration,
+    ) -> Result<(Helper, u64, String), String> {
         let mut cmd = Command::new(bin);
         cmd.arg("--model").arg(model).arg("--mmproj").arg(mmproj);
+        cmd.arg("--threads").arg(mode.threads.to_string());
+        if mode.cpu {
+            cmd.arg("--cpu");
+        }
         cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
         #[cfg(windows)]
         {
@@ -107,7 +170,7 @@ impl Helper {
         let deadline = Instant::now() + timeout;
         loop {
             match helper.recv(deadline.saturating_duration_since(Instant::now())) {
-                Some(Line::Event(Event::Ready { load_ms, .. })) => return Ok((helper, load_ms)),
+                Some(Line::Event(Event::Ready { load_ms, device, .. })) => return Ok((helper, load_ms, device)),
                 Some(Line::Event(Event::Failed { message, .. })) => {
                     helper.stop();
                     return Err(message);

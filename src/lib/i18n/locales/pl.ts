@@ -922,7 +922,7 @@ export const pl: Catalogue<typeof fr> = {
         memoryTooLow: 'Potrzeba co najmniej 8 GB pamięci, a ten komputer ma {memory}.',
         slowChip: 'Skomentowanie jednego zdjęcia zajmuje temu procesorowi około {seconds}.',
         intelMac: 'Doradca wymaga Maca z czipem Apple (M1 lub nowszym).',
-        notYetOnThisSystem: 'Doradca wkrótce trafi na Windows.',
+        noGpu: 'Brak użytecznej karty graficznej: doradca będzie działał na procesorze, powoli.',
         helperMissing: 'Ta wersja aplikacji nie zawiera doradcy.',
       },
       install: 'Zainstaluj doradcę',

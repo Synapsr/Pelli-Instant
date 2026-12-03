@@ -847,7 +847,7 @@ export const en: Catalogue<typeof fr> = {
         memoryTooLow: 'It needs at least 8 GB of memory; this computer has {memory}.',
         slowChip: 'This processor takes about {seconds} to comment on a photo.',
         intelMac: 'The advisor needs a Mac with Apple silicon (M1 or later).',
-        notYetOnThisSystem: 'The advisor is coming soon to Windows.',
+        noGpu: 'No usable graphics card: the advisor will run on the processor, slowly.',
         helperMissing: 'This version of the app does not include the advisor.',
       },
       install: 'Install the advisor',

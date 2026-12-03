@@ -847,7 +847,7 @@ export const it: Catalogue<typeof fr> = {
         memoryTooLow: 'Servono almeno 8 GB di memoria; questo computer ne ha {memory}.',
         slowChip: 'Questo processore impiega circa {seconds} per commentare una foto.',
         intelMac: 'Il consulente richiede un Mac con chip Apple (M1 o successivo).',
-        notYetOnThisSystem: 'Il consulente arriverà presto su Windows.',
+        noGpu: 'Nessuna scheda grafica utilizzabile: il consulente userà il processore, lentamente.',
         helperMissing: 'Questa versione dell’app non include il consulente.',
       },
       install: 'Installa il consulente',

@@ -847,7 +847,7 @@ export const nl: Catalogue<typeof fr> = {
         memoryTooLow: 'Er is minstens 8 GB geheugen nodig; deze computer heeft {memory}.',
         slowChip: 'Deze processor doet er ongeveer {seconds} over om feedback te geven op een foto.',
         intelMac: 'De adviseur heeft een Mac met Apple-chip nodig (M1 of nieuwer).',
-        notYetOnThisSystem: 'De adviseur komt binnenkort naar Windows.',
+        noGpu: 'Geen bruikbare grafische kaart: de adviseur draait op de processor, langzaam.',
         helperMissing: 'Deze versie van de app bevat de adviseur niet.',
       },
       install: 'Adviseur installeren',
