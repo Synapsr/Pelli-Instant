@@ -109,15 +109,21 @@ jobs:
               mv "models/advisor/$file.part" "models/advisor/$file"
             fi
           done
+          # Streamed: the model is larger than what Node reads at once (2 GB).
           node -e '
             const fs = require("fs"), crypto = require("crypto")
+            const sha256 = (p) => new Promise((ok, ko) => {
+              const h = crypto.createHash("sha256")
+              fs.createReadStream(p).on("data", (d) => h.update(d)).on("end", () => ok(h.digest("hex"))).on("error", ko)
+            })
             const m = JSON.parse(fs.readFileSync("models/manifest.json", "utf8"))
-            for (const e of m.models.filter((e) => e.bundle === "advisor")) {
-              const p = `models/advisor/${e.file}`
-              const sha = crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex")
-              if (fs.statSync(p).size !== e.size || sha !== e.sha256) { console.error(`${e.file}: wrong size or SHA-256`); process.exit(1) }
-              console.log(`ok ${e.file}`)
-            }'
+            ;(async () => {
+              for (const e of m.models.filter((e) => e.bundle === "advisor")) {
+                const p = `models/advisor/${e.file}`
+                if (fs.statSync(p).size !== e.size || (await sha256(p)) !== e.sha256) { console.error(`${e.file}: wrong size or SHA-256`); process.exit(1) }
+                console.log(`ok ${e.file}`)
+              }
+            })()'
 
       - name: The model runs (macOS, Metal)
         if: runner.os == 'macOS'
