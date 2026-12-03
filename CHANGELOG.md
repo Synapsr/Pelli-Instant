@@ -5,6 +5,16 @@ becomes the text of its GitHub release and the `notes` of `latest.json`: the
 in-app announcement of a new version shows its first points, in English, or
 in French from the `Français` block.
 
+## 1.1.2 — 2026-12-03
+
+- In the review, the ← → arrows keep going through the photos after a click on a tab (Selected, To review, Rejected, All): they no longer switch tabs until you click in the photos.
+
+<details><summary>Français</summary>
+
+- Dans la revue, les flèches ← → continuent de faire défiler les photos après un clic sur un onglet (Sélectionnées, À vérifier, Rejetées, Toutes) : elles ne changent plus d'onglet tant qu'on n'a pas cliqué dans les photos.
+
+</details>
+
 ## 1.1.1 — 2026-11-26
 
 - **Maximum precision now installs on Windows, and on the Macs where it failed.** It downloaded, then stopped at the preparation step on every Windows computer and on some Macs: one of its models gave results that depended on the processor, wrong on many of them. It is replaced by its full-precision version, exact on every processor (the pack is now about 1 GB instead of 777 MB). If Maximum precision was already installed, *Settings → Analysis* offers to download the new file (347 MB); until then analyses run in Standard, and the previous files stay on disk until the new one is checked.
