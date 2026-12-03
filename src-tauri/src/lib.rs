@@ -53,6 +53,8 @@ const COMMANDS: &[&str] = &[
     "advisor_status",
     "advise",
     "stop_advice",
+    "advisor_chat",
+    "advisor_chat_cancel",
     "pick_folder",
     "list_projects",
     "open_folder",

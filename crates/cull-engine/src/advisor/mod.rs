@@ -46,7 +46,7 @@ pub use fit::{AdvisorFit, FitReason, FitVerdict};
 use crate::modelpack::{ModelPack, PackId};
 use crate::{Engine, EngineError, Result};
 use base64::Engine as _;
-use cull_advisor::{Device, Event, Image, Request, RunRequest};
+use cull_advisor::{ChatRequest, Device, Event, Image, Request, Role, RunRequest, Turn};
 use cull_types::{FileKind, PhotoAsset, Verdict};
 use helper::{Helper, Line, Mode};
 use parking_lot::{Condvar, Mutex};
@@ -64,6 +64,11 @@ const EXPECTED_TOKENS: f32 = 90.0;
 /// Pixels of the image the model reads: on the bake-off photos, 0.5 MP said
 /// the same as 1.6 MP, three times faster.
 const IMAGE_PIXELS: f32 = 500_000.0;
+/// A conversation shows the photo finer: one photo, read once, then kept.
+const CHAT_PIXELS: f32 = 1_000_000.0;
+/// Messages of a conversation kept for the model (the latest), beyond its
+/// first comment.
+const CHAT_MESSAGES: usize = 8;
 /// Photos commented ahead of the one on screen.
 const AHEAD: usize = 2;
 /// Loading the model (the first time after a restart reads 3.4 GB).
@@ -102,6 +107,36 @@ pub enum AdviceState {
     },
 }
 
+/// A message of a conversation about a photo (contract `ChatMessage`).
+#[derive(Debug, Clone, PartialEq, Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatMessage {
+    /// `user` (the photographer) or `assistant` (the advisor).
+    pub role: String,
+    pub text: String,
+}
+
+/// Where the advisor's answer in a conversation stands (contract
+/// `ChatState`).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "status", rename_all = "camelCase")]
+pub enum ChatState {
+    /// The advisor reads the message (the photo first, the first time).
+    Thinking,
+    /// The answer so far.
+    Writing {
+        text: String,
+    },
+    Done {
+        text: String,
+        seconds: f32,
+    },
+    Failed {
+        code: String,
+        message: String,
+    },
+}
+
 /// The advisor as the settings show it (contract `AdvisorStatus`).
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -131,6 +166,17 @@ struct Queue {
     /// Stop the helper now (the pack is removed).
     stop_helper: bool,
     shutdown: bool,
+    /// The next answer of a conversation: before any comment.
+    chat: Option<ChatJob>,
+    /// Stop the answer under way.
+    chat_cancel: bool,
+}
+
+#[derive(Debug, Clone)]
+struct ChatJob {
+    project_id: String,
+    photo_id: String,
+    messages: Vec<ChatMessage>,
 }
 
 /// The advisor's queue and its worker, owned by the [`Engine`].
@@ -256,6 +302,46 @@ impl Engine {
         self.advisor.wake.notify_all();
         self.ensure_advisor_worker();
         state
+    }
+
+    /// The advisor's next answer in a conversation about `photo_id`, which
+    /// starts from its comment: `messages` are the exchanges since (the
+    /// photographer's last). Answers at once; the answer comes as
+    /// `advisor-chat` events, before any other comment. Errors:
+    /// `plusRequired`, `advisorUnavailable`.
+    pub fn advisor_chat(self: &Arc<Self>, project_id: &str, photo_id: &str, messages: Vec<ChatMessage>) -> Result<()> {
+        if !self.advisor_allowed() {
+            return Err(EngineError::PlusRequired);
+        }
+        if !self.advisor_pack.is_ready() {
+            return Err(EngineError::Remote {
+                code: "advisorUnavailable".into(),
+                message: "the advisor pack is not installed".into(),
+            });
+        }
+        if messages.last().map(|m| m.role.as_str()) != Some("user") {
+            return Err(EngineError::Remote {
+                code: "invalidArgument".into(),
+                message: "the last message is the photographer's".into(),
+            });
+        }
+        {
+            let mut q = self.advisor.queue.lock();
+            q.chat = Some(ChatJob { project_id: project_id.into(), photo_id: photo_id.into(), messages });
+            q.chat_cancel = false;
+            // The comment under way (another photo, ahead) waits.
+            q.running_wanted = false;
+        }
+        self.advisor.wake.notify_all();
+        self.ensure_advisor_worker();
+        Ok(())
+    }
+
+    /// Stop the answer under way in a conversation.
+    pub fn advisor_chat_cancel(&self) {
+        let mut q = self.advisor.queue.lock();
+        q.chat = None;
+        q.chat_cancel = true;
     }
 
     /// Nothing to comment any more (the loupe closed, the advisor hidden):
@@ -449,7 +535,7 @@ impl Engine {
     }
 
     /// The photo at about 0.5 MP, upright, as RGB.
-    fn advisor_image(&self, asset: &PhotoAsset) -> Result<Image> {
+    fn advisor_image(&self, asset: &PhotoAsset, pixels: f32) -> Result<Image> {
         let preview = match cull_decode::load_preview(&asset.primary, 1024) {
             Ok(p) => p,
             Err(e) => match asset.companions.iter().find(|c| c.kind == FileKind::Jpeg) {
@@ -459,7 +545,7 @@ impl Engine {
         };
         let img = preview.image;
         let (w, h) = img.dimensions();
-        let scale = (IMAGE_PIXELS / (w as f32 * h as f32)).sqrt().min(1.0);
+        let scale = (pixels / (w as f32 * h as f32)).sqrt().min(1.0);
         let img = if scale < 1.0 {
             let (nw, nh) = (((w as f32 * scale).round() as u32).max(1), ((h as f32 * scale).round() as u32).max(1));
             image::imageops::resize(&img, nw, nh, image::imageops::FilterType::Triangle)
@@ -512,7 +598,7 @@ impl Engine {
             }
         }
         let started = Instant::now();
-        let image = match self.advisor_image(&input.asset) {
+        let image = match self.advisor_image(&input.asset, IMAGE_PIXELS) {
             Ok(i) => i,
             Err(e) => return fail(e.code(), e.to_string()),
         };
@@ -544,7 +630,7 @@ impl Engine {
                 return fail("timeout", format!("no comment after {} s", RUN_TIMEOUT.as_secs()));
             }
             match h.recv(Duration::from_millis(200)) {
-                None | Some(Line::Event(Event::Started { .. } | Event::Ready { .. })) => {}
+                None | Some(Line::Event(Event::Started { .. } | Event::Ready { .. } | Event::Delta { .. })) => {}
                 Some(Line::Event(Event::Writing { .. })) => {
                     self.emit_advice(job, AdviceState::Writing { progress: 0.05 })
                 }
@@ -612,6 +698,103 @@ impl Engine {
             Err(message) => {
                 log::warn!("advisor: {message}");
                 self.emit_advice(job, AdviceState::Failed { code: "advisorFailed".into(), message });
+            }
+        }
+    }
+
+    fn emit_chat(&self, job: &ChatJob, state: ChatState) {
+        self.events().emit(
+            "advisor-chat",
+            serde_json::json!({ "projectId": job.project_id, "photoId": job.photo_id, "state": state }),
+        );
+    }
+
+    /// One answer of a conversation (worker thread).
+    fn run_chat(&self, helper: &mut Option<Helper>, job: &ChatJob) {
+        let fail = |code: &str, message: String| {
+            log::warn!("advisor chat: {code}: {}", crate::redact::redact(&message));
+            self.emit_chat(job, ChatState::Failed { code: code.into(), message: crate::redact::redact(&message) });
+        };
+        self.emit_chat(job, ChatState::Thinking);
+        let input = match self.advice_input(&job.project_id, &job.photo_id) {
+            Ok(i) => i,
+            Err(e) => return fail(e.code(), e.to_string()),
+        };
+        let Some(AdviceState::Done { advice, .. }) = self.kept_for(&job.project_id, &job.photo_id, &input.key) else {
+            return fail("noAdvice", "the photo has no comment to discuss yet".into());
+        };
+        if helper.is_none() {
+            match self.start_helper() {
+                Ok((h, _, _)) => *helper = Some(h),
+                Err(message) => return fail("advisorFailed", message),
+            }
+        }
+        let started = Instant::now();
+        let image = match self.advisor_image(&input.asset, CHAT_PIXELS) {
+            Ok(i) => i,
+            Err(e) => return fail(e.code(), e.to_string()),
+        };
+        // The comment, then the latest exchanges (whole ones: the first
+        // kept is the photographer's).
+        let mut recent: Vec<&ChatMessage> = job.messages.iter().rev().take(CHAT_MESSAGES).collect();
+        recent.reverse();
+        while recent.first().is_some_and(|m| m.role != "user") {
+            recent.remove(0);
+        }
+        let mut turns = vec![
+            Turn { role: Role::User, text: prompt::chat_opening(&input.facts) },
+            Turn {
+                role: Role::Assistant,
+                text: prompt::advice_as_text(&advice.strengths, &advice.issues, input.language),
+            },
+        ];
+        turns.extend(recent.iter().map(|m| Turn {
+            role: if m.role == "user" { Role::User } else { Role::Assistant },
+            text: m.text.trim().to_string(),
+        }));
+        let id = self.advisor.run_id.fetch_add(1, Ordering::SeqCst);
+        let request = Request::Chat(ChatRequest {
+            id,
+            conversation: crate::sha1_hex(&format!("{}|{}|{}", job.project_id, job.photo_id, input.key)),
+            system: prompt::chat_system_prompt(input.language),
+            turns,
+            image,
+            sampling: prompt::chat_sampling(job.messages.len() as u32),
+        });
+        let Some(h) = helper.as_mut() else { return };
+        if let Err(message) = h.send(&request) {
+            *helper = None;
+            return fail("advisorFailed", message);
+        }
+        let mut text = String::new();
+        let mut cancel_sent = false;
+        loop {
+            if !cancel_sent && self.advisor.queue.lock().chat_cancel {
+                let _ = h.send(&Request::Cancel { id });
+                cancel_sent = true;
+            }
+            if started.elapsed() > RUN_TIMEOUT {
+                if let Some(mut h) = helper.take() {
+                    h.stop();
+                }
+                return fail("timeout", format!("no answer after {} s", RUN_TIMEOUT.as_secs()));
+            }
+            match h.recv(Duration::from_millis(100)) {
+                Some(Line::Event(Event::Delta { text: piece, .. })) => {
+                    text.push_str(&piece);
+                    self.emit_chat(job, ChatState::Writing { text: text.trim_start().to_string() });
+                }
+                Some(Line::Event(Event::Done { text, .. })) => {
+                    return self.emit_chat(job, ChatState::Done { text, seconds: started.elapsed().as_secs_f32() });
+                }
+                Some(Line::Event(Event::Cancelled { .. })) => return,
+                Some(Line::Event(Event::Failed { message, .. })) => return fail("advisorFailed", message),
+                Some(Line::Closed) => {
+                    let why = h.why_closed();
+                    *helper = None;
+                    return fail("advisorFailed", why);
+                }
+                _ => {}
             }
         }
     }
@@ -743,6 +926,13 @@ fn advisor_loop(weak: Weak<Engine>) {
                     h.stop();
                 }
                 q.stop_helper = false;
+            }
+            if let Some(chat) = q.chat.take() {
+                q.chat_cancel = false;
+                drop(q);
+                engine.run_chat(&mut helper, &chat);
+                idle_since = Instant::now();
+                continue;
             }
             match q.wanted.pop_front() {
                 Some(job) => {

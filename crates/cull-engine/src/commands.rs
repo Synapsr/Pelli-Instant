@@ -158,6 +158,15 @@ pub fn dispatch(engine: &Arc<Engine>, host: &dyn Host, command: &str, args: &Val
             engine.stop_advice();
             Ok(Value::Null)
         }
+        "advisor_chat" => {
+            let messages: Vec<crate::advisor::ChatMessage> = arg(args, "messages")?;
+            engine.advisor_chat(&arg::<String>(args, "projectId")?, &arg::<String>(args, "photoId")?, messages)?;
+            Ok(Value::Null)
+        }
+        "advisor_chat_cancel" => {
+            engine.advisor_chat_cancel();
+            Ok(Value::Null)
+        }
 
         "auth_status" => ok(engine.auth_status()),
         "auth_start" => {

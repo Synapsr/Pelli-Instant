@@ -4,7 +4,7 @@
 //! there is no usable GPU.
 
 use base64::Engine as _;
-use cull_advisor::{Device, DeviceKind, Event, Image, Request, RunRequest, Timings, MEDIA_MARKER};
+use cull_advisor::{ChatRequest, Device, DeviceKind, Event, Image, Request, Role, RunRequest, Timings, MEDIA_MARKER};
 use llama_cpp_2::context::params::LlamaContextParams;
 use llama_cpp_2::context::session::{LlamaStateSeqFlags, SeqState};
 use llama_cpp_2::context::LlamaContext;
@@ -210,7 +210,7 @@ fn run(args: Args) -> Result<(), String> {
     // Requests arrive on their own thread, so that a cancel reaches a run
     // under way; the standard input closing ends the helper.
     let cancelled = Arc::new(AtomicU64::new(NOT_CANCELLED));
-    let (tx, rx) = mpsc::channel::<RunRequest>();
+    let (tx, rx) = mpsc::channel::<Job>();
     {
         let cancelled = cancelled.clone();
         std::thread::spawn(move || {
@@ -221,7 +221,12 @@ fn run(args: Args) -> Result<(), String> {
                 }
                 match serde_json::from_str::<Request>(&line) {
                     Ok(Request::Run(r)) => {
-                        if tx.send(r).is_err() {
+                        if tx.send(Job::Run(r)).is_err() {
+                            break;
+                        }
+                    }
+                    Ok(Request::Chat(r)) => {
+                        if tx.send(Job::Chat(r)).is_err() {
                             break;
                         }
                     }
@@ -234,25 +239,225 @@ fn run(args: Args) -> Result<(), String> {
     }
 
     let mut prefix: Option<Prefix> = None;
-    while let Ok(req) = rx.recv() {
-        let id = req.id;
+    let mut conversation: Option<Conversation> = None;
+    while let Ok(job) = rx.recv() {
+        let id = job.id();
         if cancelled.load(Ordering::SeqCst) == id {
             send(&Event::Cancelled { id });
             continue;
         }
         send(&Event::Started { id });
-        match comment(&model, &mut ctx, &mut mtmd, &mut prefix, &req, &cancelled) {
+        let result = match &job {
+            Job::Run(req) => {
+                // A comment starts from the system prompt: the conversation
+                // in the context is gone.
+                conversation = None;
+                comment(&model, &mut ctx, &mut mtmd, &mut prefix, req, &cancelled)
+            }
+            Job::Chat(req) => chat(&model, &mut ctx, &mut mtmd, &mut prefix, &mut conversation, req, &cancelled),
+        };
+        match result {
             Ok(Some((text, timings))) => send(&Event::Done { id, text, timings }),
-            Ok(None) => send(&Event::Cancelled { id }),
+            Ok(None) => {
+                conversation = None;
+                send(&Event::Cancelled { id })
+            }
             Err(message) => {
                 // The context may be half-written: start the next run clean.
                 prefix = None;
+                conversation = None;
                 ctx.clear_kv_cache();
                 send(&Event::Failed { id: Some(id), message });
             }
         }
     }
     Ok(())
+}
+
+/// What the helper is asked to do, one at a time.
+enum Job {
+    Run(RunRequest),
+    Chat(ChatRequest),
+}
+
+impl Job {
+    fn id(&self) -> u64 {
+        match self {
+            Job::Run(r) => r.id,
+            Job::Chat(r) => r.id,
+        }
+    }
+}
+
+/// The conversation whose turns are in the context, closed after the last
+/// answer: the next message of the same one reads only its new turns.
+struct Conversation {
+    key: String,
+    turns: usize,
+    n_past: i32,
+}
+
+/// The context emptied down to the system prompt (restored from the last
+/// run when it is the same): its length, and how much of it was restored.
+fn system_prefix(
+    model: &LlamaModel,
+    ctx: &mut LlamaContext,
+    prefix: &mut Option<Prefix>,
+    system: &str,
+) -> Result<(i32, u32), String> {
+    ctx.clear_kv_cache();
+    if let Some(p) = prefix.as_ref().filter(|p| p.system == system) {
+        if ctx.state_seq_set(&p.state, 0).is_ok() {
+            return Ok((p.n_past, p.n_past as u32));
+        }
+        ctx.clear_kv_cache();
+    }
+    *prefix = None;
+    let (system_text, _) = prompt_parts(system, "");
+    let vocab = model.vocab();
+    let tokens = vocab.tokenize(system_text.as_bytes(), vocab.should_add_bos(), true);
+    let n_past = decode_tokens(ctx, &tokens, 0, false)?;
+    let state = ctx.state_seq_get(0, LlamaStateSeqFlags::empty()).map_err(|e| format!("state: {e:?}"))?;
+    *prefix = Some(Prefix { system: system.to_string(), state, n_past });
+    Ok((n_past, 0))
+}
+
+fn bitmap(mtmd: &MtmdContext, image: &Image) -> Result<MtmdBitmap, String> {
+    match image {
+        Image::Rgb { width, height, rgb } => {
+            let data = base64::engine::general_purpose::STANDARD.decode(rgb).map_err(|e| format!("image: {e}"))?;
+            MtmdBitmap::from_image_data(*width, *height, &data).map_err(|e| format!("image: {e:?}"))
+        }
+        Image::Path { path } => MtmdBitmap::from_file(mtmd, path, false).map_err(|e| format!("image {path}: {e:?}")),
+    }
+}
+
+/// The text of `pending` up to its last whole UTF-8 character, taken out.
+fn whole_chars(pending: &mut Vec<u8>) -> Option<String> {
+    let valid = match std::str::from_utf8(pending) {
+        Ok(s) => s.len(),
+        Err(e) => e.valid_up_to(),
+    };
+    if valid == 0 {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&pending[..valid]).into_owned();
+    pending.drain(..valid);
+    Some(text)
+}
+
+/// The next answer of a conversation about a photo (free text, streamed):
+/// `None` when it was cancelled. The context keeps the conversation, closed
+/// after the answer, for its next message.
+fn chat(
+    model: &LlamaModel,
+    ctx: &mut LlamaContext,
+    mtmd: &mut MtmdContext,
+    prefix: &mut Option<Prefix>,
+    conversation: &mut Option<Conversation>,
+    req: &ChatRequest,
+    cancelled: &AtomicU64,
+) -> Result<Option<(String, Timings)>, String> {
+    let started = Instant::now();
+    let is_cancelled = || cancelled.load(Ordering::SeqCst) == req.id;
+    let first = req.turns.first().ok_or("an empty conversation")?;
+    if first.role != Role::User || !first.text.contains(MEDIA_MARKER) {
+        return Err(format!("the first turn is the photographer's, with {MEDIA_MARKER}"));
+    }
+    if req.turns.last().map(|t| t.role) != Some(Role::User) {
+        return Err("the last turn is the photographer's".into());
+    }
+    let vocab = model.vocab();
+    // Its beginning is in the context already: only the new turns are read.
+    let resume = conversation.take().filter(|c| c.key == req.conversation && c.turns >= 1 && c.turns < req.turns.len());
+    let (mut n_past, cached_tokens, from) = match resume {
+        Some(c) => (c.n_past, c.n_past as u32, c.turns),
+        None => {
+            let (n, cached) = system_prefix(model, ctx, prefix, &req.system)?;
+            if is_cancelled() {
+                return Ok(None);
+            }
+            let bitmap = bitmap(mtmd, &req.image)?;
+            let text = format!("{}<|im_end|>\n", first.text);
+            let chunks = mtmd
+                .tokenize(MtmdInputText { text, add_special: false, parse_special: true }, &[&bitmap])
+                .map_err(|e| format!("tokenize: {e:?}"))?;
+            let n = chunks.eval_chunks(mtmd, ctx, n, 0, N_BATCH as i32, false).map_err(|e| format!("image: {e:?}"))?;
+            (n, cached, 1)
+        }
+    };
+    let mut text = String::new();
+    for t in &req.turns[from..] {
+        let role = if t.role == Role::User { "user" } else { "assistant" };
+        text.push_str(&format!("<|im_start|>{role}\n{}<|im_end|>\n", t.text));
+    }
+    text.push_str("<|im_start|>assistant\n<think>\n\n</think>\n\n");
+    let tokens = vocab.tokenize(text.as_bytes(), false, true);
+    let s = &req.sampling;
+    if n_past as u32 + tokens.len() as u32 + s.max_tokens + 8 > ctx.n_ctx() {
+        return Err("the conversation is too long".into());
+    }
+    let prompt_tokens = n_past as u32 + tokens.len() as u32;
+    n_past = decode_tokens(ctx, &tokens, n_past, true)?;
+    let prompt_ms = started.elapsed().as_millis() as u64;
+    if is_cancelled() {
+        return Ok(None);
+    }
+    send(&Event::Writing { id: req.id, prompt_ms });
+
+    let mut chain = LlamaSampler::chain_simple([
+        LlamaSampler::penalties(model.n_vocab(), 64, 1.05, 0.0, 0.0),
+        LlamaSampler::top_k(s.top_k),
+        LlamaSampler::top_p(s.top_p, 1),
+        LlamaSampler::min_p(s.min_p, 1),
+        LlamaSampler::temp(s.temperature),
+        LlamaSampler::dist(s.seed),
+    ]);
+    let generating = Instant::now();
+    let mut answer = String::new();
+    let mut pending: Vec<u8> = Vec::new();
+    let mut batch = LlamaBatch::new(1, 1);
+    let mut output_tokens = 0u32;
+    while output_tokens < s.max_tokens {
+        if is_cancelled() {
+            return Ok(None);
+        }
+        let logits = ctx.get_logits_ith(-1);
+        let mut all = LlamaTokenDataArray::new(
+            logits.iter().enumerate().map(|(i, &l)| LlamaTokenData::new(LlamaToken::new(i as i32), l, 0.0)).collect(),
+            false,
+        );
+        all.apply_sampler(&mut chain);
+        let token = all.selected_token().ok_or("no token selected")?;
+        chain.accept(token);
+        if vocab.is_eog(token) {
+            break;
+        }
+        vocab.token_to_piece_into(token, &mut pending, false, None);
+        output_tokens += 1;
+        if let Some(piece) = whole_chars(&mut pending) {
+            answer.push_str(&piece);
+            send(&Event::Delta { id: req.id, text: piece });
+        }
+        batch.clear();
+        batch.add(token, n_past, &[0], true).map_err(|e| e.to_string())?;
+        n_past += 1;
+        ctx.decode(&mut batch).map_err(|e| format!("decode: {e}"))?;
+    }
+    // The answer closed, as the next message expects it.
+    let close = vocab.tokenize(b"<|im_end|>\n", false, true);
+    n_past = decode_tokens(ctx, &close, n_past, false)?;
+    *conversation = Some(Conversation { key: req.conversation.clone(), turns: req.turns.len() + 1, n_past });
+    Ok(Some((
+        answer.trim().to_string(),
+        Timings {
+            prompt_ms,
+            generate_ms: generating.elapsed().as_millis() as u64,
+            prompt_tokens,
+            cached_tokens,
+            output_tokens,
+        },
+    )))
 }
 
 /// The evaluated system prompt, as a saved state of the sequence.
@@ -297,44 +502,14 @@ fn comment(
     if !req.user.contains(MEDIA_MARKER) {
         return Err(format!("the user text has no {MEDIA_MARKER}"));
     }
-    let (system_text, rest) = prompt_parts(&req.system, &req.user);
-
-    // The system prompt: restored from the last run when it is the same.
-    let mut cached_tokens = 0u32;
-    ctx.clear_kv_cache();
-    let mut n_past = match prefix.as_ref().filter(|p| p.system == req.system) {
-        Some(p) => match ctx.state_seq_set(&p.state, 0) {
-            Ok(()) => {
-                cached_tokens = p.n_past as u32;
-                p.n_past
-            }
-            Err(_) => {
-                ctx.clear_kv_cache();
-                -1
-            }
-        },
-        None => -1,
-    };
-    if n_past < 0 {
-        *prefix = None;
-        let vocab = model.vocab();
-        let tokens = vocab.tokenize(system_text.as_bytes(), vocab.should_add_bos(), true);
-        n_past = decode_tokens(ctx, &tokens, 0, false)?;
-        let state = ctx.state_seq_get(0, LlamaStateSeqFlags::empty()).map_err(|e| format!("state: {e:?}"))?;
-        *prefix = Some(Prefix { system: req.system.clone(), state, n_past });
-    }
+    let (_, rest) = prompt_parts(&req.system, &req.user);
+    let (mut n_past, cached_tokens) = system_prefix(model, ctx, prefix, &req.system)?;
     if is_cancelled() {
         return Ok(None);
     }
 
     // The image and the rest of the prompt.
-    let bitmap = match &req.image {
-        Image::Rgb { width, height, rgb } => {
-            let data = base64::engine::general_purpose::STANDARD.decode(rgb).map_err(|e| format!("image: {e}"))?;
-            MtmdBitmap::from_image_data(*width, *height, &data).map_err(|e| format!("image: {e:?}"))?
-        }
-        Image::Path { path } => MtmdBitmap::from_file(mtmd, path, false).map_err(|e| format!("image {path}: {e:?}"))?,
-    };
+    let bitmap = bitmap(mtmd, &req.image)?;
     let chunks = mtmd
         .tokenize(MtmdInputText { text: rest, add_special: false, parse_special: true }, &[&bitmap])
         .map_err(|e| format!("tokenize: {e:?}"))?;

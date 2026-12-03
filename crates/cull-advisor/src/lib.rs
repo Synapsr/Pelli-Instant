@@ -20,6 +20,11 @@
 //!
 //! The system prompt of the last run stays evaluated: a run with the same
 //! `system` text starts after it (about 750 tokens, 2 to 5 s less a photo).
+//!
+//! A [`Request::Chat`] goes on a conversation about one photo: the image and
+//! the turns already read stay in the model's context from one message to
+//! the next, so a new message only reads itself. Its answer is free text,
+//! streamed as [`Event::Delta`]s.
 
 use serde::{Deserialize, Serialize};
 
@@ -34,8 +39,42 @@ pub enum Request {
     /// [`Event::Progress`], then [`Event::Done`], [`Event::Cancelled`] or
     /// [`Event::Failed`].
     Run(RunRequest),
+    /// The next answer of a conversation about a photo. Answered by
+    /// [`Event::Started`], [`Event::Writing`], [`Event::Delta`]s, then
+    /// [`Event::Done`] (the whole answer), [`Event::Cancelled`] or
+    /// [`Event::Failed`].
+    Chat(ChatRequest),
     /// Stop the run `id` if it is under way (or before it starts).
     Cancel { id: u64 },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatRequest {
+    pub id: u64,
+    /// The same for every message of one conversation: when the turns of
+    /// the last answer start this request's, only the new ones are read.
+    pub conversation: String,
+    pub system: String,
+    /// The conversation so far, the photographer's message last; the first
+    /// turn (the photographer's) holds [`MEDIA_MARKER`] where the image goes.
+    pub turns: Vec<Turn>,
+    pub image: Image,
+    pub sampling: Sampling,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Turn {
+    pub role: Role,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Role {
+    User,
+    Assistant,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -107,6 +146,11 @@ pub enum Event {
     Progress {
         id: u64,
         tokens: u32,
+    },
+    /// The next piece of a chat answer (whole UTF-8 characters).
+    Delta {
+        id: u64,
+        text: String,
     },
     Done {
         id: u64,

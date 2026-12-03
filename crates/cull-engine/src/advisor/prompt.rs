@@ -105,6 +105,68 @@ pub(crate) fn schema() -> Value {
     })
 }
 
+const CHAT_FR: &str = "Tu es le conseiller photo de Pelli Instant. Tu vois une photo, tu viens de la commenter pour le photographe qui l'a prise (ton avis est plus bas), et vous en discutez comme deux confrères devant l'écran : franc et bienveillant.
+- Appuie-toi sur ce que tu vois sur la photo, en citant ses détails et où ils sont dans le cadre, et sur les FACTS mesurés par le moteur de tri : ne les contredis pas, ne les récite pas. Seul un détail trop petit pour être lu ne se juge pas : dis-le alors.
+- Si le photographe te contredit avec un bon argument (un choix artistique, une intention), reconnais-le simplement, puis aide-le à aller au bout de son intention. Sinon, tiens ta position avec un détail visible de la photo.
+- Quand il te demande un conseil, donne toujours une proposition concrète, même si la photo te plaît telle quelle : une retouche (quoi, où, dans quel sens), un recadrage (le format, et ce qu'on coupe en haut, en bas ou sur les côtés), ou ce qu'il ferait autrement à la prochaine prise de vue.
+- Tu ne changes jamais le tri : c'est le photographe qui décide.
+- Réponds en 2 à 4 phrases courtes, en français naturel, sans liste, sans titre, sans Markdown.";
+
+const CHAT_EN: &str = "You are the photo advisor of Pelli Instant. You see a photo, you have just commented on it for the photographer who took it (your comment is below), and you are discussing it like two colleagues in front of the screen: frank and kind.
+- Rely on what you see in the photo, naming its details and where they are in the frame, and on the FACTS measured by the sorting engine: do not contradict them, do not recite them. Only a detail too small to read cannot be judged: say so then.
+- If the photographer disagrees with a good argument (an artistic choice, an intention), simply acknowledge it, then help them carry their intention through. Otherwise, hold your position with a visible detail of the photo.
+- When asked for advice, always give a concrete suggestion, even if you like the photo as it is: an edit (what, where, which direction), a crop (the ratio, and what to cut at the top, bottom or sides), or what to do differently at the next shoot.
+- You never change the sort: the photographer decides.
+";
+
+/// The rules of a conversation about a photo, in `language`.
+pub(crate) fn chat_system_prompt(language: &str) -> String {
+    if language == "fr" {
+        return CHAT_FR.to_string();
+    }
+    match language_name(language) {
+        Some((name, native)) => format!(
+            "{CHAT_EN}- Answer in 2 to 4 short sentences, in natural {name} ({native}), with no list, no heading, no Markdown, no English word.\n\nWrite only in {name}."
+        ),
+        None => format!("{CHAT_EN}- Answer in 2 to 4 short sentences, in natural English, with no list, no heading, no Markdown."),
+    }
+}
+
+/// The first turn of a conversation: the image and the facts.
+pub(crate) fn chat_opening(facts: &str) -> String {
+    format!(
+        "{MEDIA_MARKER}\nFACTS measured by the sorting engine (authoritative):\n{facts}\n\nGive me your frank and kind opinion on this photo."
+    )
+}
+
+/// The advisor's comment as the answer it gave, in `language`.
+pub(crate) fn advice_as_text(strengths: &[String], issues: &[String], language: &str) -> String {
+    let (s, i) = match language {
+        "fr" => ("Points forts", "Points faibles"),
+        "es" => ("Puntos fuertes", "Puntos débiles"),
+        "de" => ("Stärken", "Schwächen"),
+        "it" => ("Punti di forza", "Punti deboli"),
+        "pt" => ("Pontos fortes", "Pontos fracos"),
+        "nl" => ("Sterke punten", "Zwakke punten"),
+        "pl" => ("Mocne strony", "Słabe strony"),
+        "sv" => ("Styrkor", "Svagheter"),
+        _ => ("Strengths", "Weaknesses"),
+    };
+    let list = |items: &[String]| {
+        if items.is_empty() {
+            "-".to_string()
+        } else {
+            items.iter().map(|x| format!("- {x}")).collect::<Vec<_>>().join("\n")
+        }
+    };
+    format!("{s}:\n{}\n{i}:\n{}", list(strengths), list(issues))
+}
+
+/// A conversation answers more freely than a comment.
+pub(crate) fn chat_sampling(turn: u32) -> Sampling {
+    Sampling { temperature: 0.5, top_p: 0.9, top_k: 40, min_p: 0.05, seed: 7_000 + turn, max_tokens: 320 }
+}
+
 /// Low temperature: the same photo gets the same comment; a retry takes
 /// another seed.
 pub(crate) fn sampling(attempt: u32) -> Sampling {
@@ -127,6 +189,15 @@ mod tests {
             // The rules never hold the marker the image replaces.
             assert!(!system_prompt(code).contains(MEDIA_MARKER));
         }
+    }
+
+    #[test]
+    fn a_conversation_has_its_rules_in_every_language() {
+        assert!(chat_system_prompt("fr").contains("deux confrères"));
+        assert!(chat_system_prompt("sv").ends_with("Write only in Swedish."));
+        assert!(chat_opening("- x").starts_with(MEDIA_MARKER));
+        let text = advice_as_text(&["Un.".into()], &[], "fr");
+        assert_eq!(text, "Points forts:\n- Un.\nPoints faibles:\n-");
     }
 
     #[test]

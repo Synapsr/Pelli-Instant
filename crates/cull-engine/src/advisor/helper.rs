@@ -121,6 +121,8 @@ impl Helper {
         let mut cmd = Command::new(bin);
         cmd.arg("--model").arg(model).arg("--mmproj").arg(mmproj);
         cmd.arg("--threads").arg(mode.threads.to_string());
+        // Room for a conversation: the image, the facts and a few exchanges.
+        cmd.arg("--ctx").arg("6144");
         if mode.cpu {
             cmd.arg("--cpu");
         }
