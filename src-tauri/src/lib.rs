@@ -50,6 +50,9 @@ const COMMANDS: &[&str] = &[
     "download_model_pack",
     "cancel_model_pack",
     "remove_model_pack",
+    "advisor_status",
+    "advise",
+    "stop_advice",
     "pick_folder",
     "list_projects",
     "open_folder",
@@ -335,7 +338,29 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::file_log_allowed;
+
     use log::{Level, MetadataBuilder};
+
+    /// Every engine command of the contract is let through (the update
+    /// ones are the shell's own): a command missing here fails in the
+    /// desktop app only, never in the browser or the tests.
+    #[test]
+    fn every_engine_command_of_the_contract_is_let_through() {
+        let contract = include_str!("../../src/lib/contract.ts");
+        let start = contract.find("export const COMMANDS = {").expect("COMMANDS in the contract");
+        let block = &contract[start..start + contract[start..].find("} as const").expect("end of COMMANDS")];
+        let names: Vec<&str> = block.lines().filter_map(|l| l.split('\'').nth(1)).collect();
+        assert!(names.len() > 40, "{names:?}");
+        for name in names {
+            if ["update_status", "check_for_update", "install_update"].contains(&name) {
+                continue;
+            }
+            assert!(
+                super::COMMANDS.contains(&name),
+                "{name} is in the contract but not let through by the desktop shell"
+            );
+        }
+    }
 
     #[test]
     fn the_log_file_keeps_only_safe_diagnostics() {
