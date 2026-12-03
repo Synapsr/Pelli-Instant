@@ -1,0 +1,341 @@
+//! `pelli-advisor`: runs the local photo advisor's vision model for the
+//! engine (protocol in `lib.rs`). One model, one image at a time, llama.cpp
+//! on the GPU (Metal on a Mac).
+
+use base64::Engine as _;
+use cull_advisor::{Event, Image, Request, RunRequest, Timings, MEDIA_MARKER};
+use llama_cpp_2::context::params::LlamaContextParams;
+use llama_cpp_2::context::session::{LlamaStateSeqFlags, SeqState};
+use llama_cpp_2::context::LlamaContext;
+use llama_cpp_2::llama_backend::LlamaBackend;
+use llama_cpp_2::llama_batch::LlamaBatch;
+use llama_cpp_2::model::params::LlamaModelParams;
+use llama_cpp_2::model::LlamaModel;
+use llama_cpp_2::mtmd::{MtmdBitmap, MtmdContext, MtmdContextParams, MtmdInputText};
+use llama_cpp_2::sampling::LlamaSampler;
+use llama_cpp_2::token::data::LlamaTokenData;
+use llama_cpp_2::token::data_array::LlamaTokenDataArray;
+use llama_cpp_2::token::LlamaToken;
+use std::io::{BufRead, Write};
+use std::num::NonZeroU32;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{mpsc, Arc};
+use std::time::Instant;
+
+/// Tokens decoded at once (prompt and image).
+const N_BATCH: u32 = 1024;
+/// A progress event every this many tokens written.
+const PROGRESS_EVERY: u32 = 8;
+/// No run is ever cancelled: ids start at 1.
+const NOT_CANCELLED: u64 = 0;
+
+struct Args {
+    model: String,
+    mmproj: String,
+    n_ctx: u32,
+    threads: i32,
+}
+
+fn parse_args() -> Result<Args, String> {
+    let mut args = Args { model: String::new(), mmproj: String::new(), n_ctx: 4096, threads: 4 };
+    let mut it = std::env::args().skip(1);
+    while let Some(a) = it.next() {
+        let mut value = || it.next().ok_or_else(|| format!("{a} needs a value"));
+        match a.as_str() {
+            "--model" => args.model = value()?,
+            "--mmproj" => args.mmproj = value()?,
+            "--ctx" => args.n_ctx = value()?.parse().map_err(|e| format!("--ctx: {e}"))?,
+            "--threads" => args.threads = value()?.parse().map_err(|e| format!("--threads: {e}"))?,
+            "--version" => {
+                println!("pelli-advisor {}", env!("CARGO_PKG_VERSION"));
+                std::process::exit(0);
+            }
+            other => return Err(format!("unknown argument {other}")),
+        }
+    }
+    if args.model.is_empty() || args.mmproj.is_empty() {
+        return Err(
+            "usage: pelli-advisor --model <model.gguf> --mmproj <projector.gguf> [--ctx 4096] [--threads 4]".into()
+        );
+    }
+    Ok(args)
+}
+
+/// Standard output carries the protocol only, one event per line.
+fn send(event: &Event) {
+    let mut out = std::io::stdout().lock();
+    if let Ok(line) = serde_json::to_string(event) {
+        let _ = writeln!(out, "{line}");
+        let _ = out.flush();
+    }
+}
+
+fn main() {
+    let args = match parse_args() {
+        Ok(a) => a,
+        Err(e) => {
+            eprintln!("{e}");
+            std::process::exit(2);
+        }
+    };
+    if let Err(message) = run(args) {
+        send(&Event::Failed { id: None, message });
+        std::process::exit(1);
+    }
+}
+
+/// The system part of the prompt, kept evaluated between runs, and the rest
+/// of a run. The chat format of Qwen3.5 (ChatML) with its reasoning turned
+/// off: an empty think block opens the answer.
+fn prompt_parts(system: &str, user: &str) -> (String, String) {
+    (
+        format!("<|im_start|>system\n{system}<|im_end|>\n<|im_start|>user\n"),
+        format!("{user}<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"),
+    )
+}
+
+fn run(args: Args) -> Result<(), String> {
+    let started = Instant::now();
+    let mut backend = LlamaBackend::init().map_err(|e| format!("llama.cpp: {e}"))?;
+    backend.void_logs();
+    // Every layer on the GPU (unified memory on Apple Silicon).
+    let model_params = LlamaModelParams::default().with_n_gpu_layers(1000);
+    let model = LlamaModel::load_from_file(&backend, &args.model, &model_params)
+        .map_err(|e| format!("cannot load the model: {e}"))?;
+    let ctx_params = LlamaContextParams::default()
+        .with_n_ctx(NonZeroU32::new(args.n_ctx))
+        .with_n_batch(N_BATCH)
+        .with_n_ubatch(512)
+        .with_n_seq_max(1)
+        .with_n_threads(args.threads)
+        .with_n_threads_batch(args.threads);
+    let mut ctx = model.new_context(&backend, ctx_params).map_err(|e| format!("cannot create the context: {e}"))?;
+    let mtmd_params =
+        MtmdContextParams { use_gpu: true, print_timings: false, n_threads: args.threads, ..Default::default() };
+    let mut mtmd = MtmdContext::init_from_file(&args.mmproj, &model, &mtmd_params)
+        .map_err(|e| format!("cannot load the vision projector: {e}"))?;
+    if !mtmd.support_vision() {
+        return Err("the projector has no vision encoder".into());
+    }
+    send(&Event::Ready { load_ms: started.elapsed().as_millis() as u64, n_ctx: ctx.n_ctx() });
+
+    // Requests arrive on their own thread, so that a cancel reaches a run
+    // under way; the standard input closing ends the helper.
+    let cancelled = Arc::new(AtomicU64::new(NOT_CANCELLED));
+    let (tx, rx) = mpsc::channel::<RunRequest>();
+    {
+        let cancelled = cancelled.clone();
+        std::thread::spawn(move || {
+            for line in std::io::stdin().lock().lines() {
+                let Ok(line) = line else { break };
+                if line.trim().is_empty() {
+                    continue;
+                }
+                match serde_json::from_str::<Request>(&line) {
+                    Ok(Request::Run(r)) => {
+                        if tx.send(r).is_err() {
+                            break;
+                        }
+                    }
+                    Ok(Request::Cancel { id }) => cancelled.store(id, Ordering::SeqCst),
+                    Err(e) => send(&Event::Failed { id: None, message: format!("bad request: {e}") }),
+                }
+            }
+            // Closing the channel ends the main loop below.
+        });
+    }
+
+    let mut prefix: Option<Prefix> = None;
+    while let Ok(req) = rx.recv() {
+        let id = req.id;
+        if cancelled.load(Ordering::SeqCst) == id {
+            send(&Event::Cancelled { id });
+            continue;
+        }
+        send(&Event::Started { id });
+        match comment(&model, &mut ctx, &mut mtmd, &mut prefix, &req, &cancelled) {
+            Ok(Some((text, timings))) => send(&Event::Done { id, text, timings }),
+            Ok(None) => send(&Event::Cancelled { id }),
+            Err(message) => {
+                // The context may be half-written: start the next run clean.
+                prefix = None;
+                ctx.clear_kv_cache();
+                send(&Event::Failed { id: Some(id), message });
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The evaluated system prompt, as a saved state of the sequence.
+struct Prefix {
+    system: String,
+    state: SeqState,
+    n_past: i32,
+}
+
+/// Decode `tokens` from position `n_past`, in batches.
+fn decode_tokens(
+    ctx: &mut LlamaContext,
+    tokens: &[LlamaToken],
+    mut n_past: i32,
+    logits_last: bool,
+) -> Result<i32, String> {
+    let mut batch = LlamaBatch::new(N_BATCH as usize, 1);
+    for (c, chunk) in tokens.chunks(N_BATCH as usize).enumerate() {
+        batch.clear();
+        let last_chunk = (c + 1) * N_BATCH as usize >= tokens.len();
+        for (i, t) in chunk.iter().enumerate() {
+            let logits = logits_last && last_chunk && i == chunk.len() - 1;
+            batch.add(*t, n_past, &[0], logits).map_err(|e| e.to_string())?;
+            n_past += 1;
+        }
+        ctx.decode(&mut batch).map_err(|e| format!("decode: {e}"))?;
+    }
+    Ok(n_past)
+}
+
+/// One run: `None` when it was cancelled.
+fn comment(
+    model: &LlamaModel,
+    ctx: &mut LlamaContext,
+    mtmd: &mut MtmdContext,
+    prefix: &mut Option<Prefix>,
+    req: &RunRequest,
+    cancelled: &AtomicU64,
+) -> Result<Option<(String, Timings)>, String> {
+    let started = Instant::now();
+    let is_cancelled = || cancelled.load(Ordering::SeqCst) == req.id;
+    if !req.user.contains(MEDIA_MARKER) {
+        return Err(format!("the user text has no {MEDIA_MARKER}"));
+    }
+    let (system_text, rest) = prompt_parts(&req.system, &req.user);
+
+    // The system prompt: restored from the last run when it is the same.
+    let mut cached_tokens = 0u32;
+    ctx.clear_kv_cache();
+    let mut n_past = match prefix.as_ref().filter(|p| p.system == req.system) {
+        Some(p) => match ctx.state_seq_set(&p.state, 0) {
+            Ok(()) => {
+                cached_tokens = p.n_past as u32;
+                p.n_past
+            }
+            Err(_) => {
+                ctx.clear_kv_cache();
+                -1
+            }
+        },
+        None => -1,
+    };
+    if n_past < 0 {
+        *prefix = None;
+        let vocab = model.vocab();
+        let tokens = vocab.tokenize(system_text.as_bytes(), vocab.should_add_bos(), true);
+        n_past = decode_tokens(ctx, &tokens, 0, false)?;
+        let state = ctx.state_seq_get(0, LlamaStateSeqFlags::empty()).map_err(|e| format!("state: {e:?}"))?;
+        *prefix = Some(Prefix { system: req.system.clone(), state, n_past });
+    }
+    if is_cancelled() {
+        return Ok(None);
+    }
+
+    // The image and the rest of the prompt.
+    let bitmap = match &req.image {
+        Image::Rgb { width, height, rgb } => {
+            let data = base64::engine::general_purpose::STANDARD.decode(rgb).map_err(|e| format!("image: {e}"))?;
+            MtmdBitmap::from_image_data(*width, *height, &data).map_err(|e| format!("image: {e:?}"))?
+        }
+        Image::Path { path } => MtmdBitmap::from_file(mtmd, path, false).map_err(|e| format!("image {path}: {e:?}"))?,
+    };
+    let chunks = mtmd
+        .tokenize(MtmdInputText { text: rest, add_special: false, parse_special: true }, &[&bitmap])
+        .map_err(|e| format!("tokenize: {e:?}"))?;
+    let prompt_tokens = n_past as u32 + chunks.total_tokens() as u32;
+    n_past = chunks
+        .eval_chunks(mtmd, ctx, n_past, 0, N_BATCH as i32, true)
+        .map_err(|e| format!("image and prompt: {e:?}"))?;
+    let prompt_ms = started.elapsed().as_millis() as u64;
+    if is_cancelled() {
+        return Ok(None);
+    }
+    send(&Event::Writing { id: req.id, prompt_ms });
+
+    // The answer, constrained to the schema.
+    let schema = serde_json::to_string(&req.schema).map_err(|e| e.to_string())?;
+    let gbnf = llama_cpp_2::json_schema_to_grammar(&schema).map_err(|e| format!("schema: {e}"))?;
+    let mut grammar = LlamaSampler::grammar(model, &gbnf, "root").map_err(|e| format!("grammar: {e:?}"))?;
+    let s = &req.sampling;
+    let mut chain = LlamaSampler::chain_simple([
+        LlamaSampler::top_k(s.top_k),
+        LlamaSampler::top_p(s.top_p, 1),
+        LlamaSampler::min_p(s.min_p, 1),
+        LlamaSampler::temp(s.temperature),
+        LlamaSampler::dist(s.seed),
+    ]);
+    let vocab = model.vocab();
+    let generating = Instant::now();
+    let mut bytes: Vec<u8> = Vec::with_capacity(2048);
+    let mut batch = LlamaBatch::new(1, 1);
+    let mut output_tokens = 0u32;
+    while output_tokens < s.max_tokens {
+        if is_cancelled() {
+            return Ok(None);
+        }
+        let token = sample(ctx, &mut chain, &mut grammar)?;
+        if vocab.is_eog(token) {
+            break;
+        }
+        vocab.token_to_piece_into(token, &mut bytes, false, None);
+        output_tokens += 1;
+        if output_tokens.is_multiple_of(PROGRESS_EVERY) {
+            send(&Event::Progress { id: req.id, tokens: output_tokens });
+        }
+        batch.clear();
+        batch.add(token, n_past, &[0], true).map_err(|e| e.to_string())?;
+        n_past += 1;
+        if n_past as u32 >= ctx.n_ctx() {
+            return Err("the answer does not fit in the context".into());
+        }
+        ctx.decode(&mut batch).map_err(|e| format!("decode: {e}"))?;
+    }
+    let text = String::from_utf8_lossy(&bytes).into_owned();
+    Ok(Some((
+        text,
+        Timings {
+            prompt_ms,
+            generate_ms: generating.elapsed().as_millis() as u64,
+            prompt_tokens,
+            cached_tokens,
+            output_tokens,
+        },
+    )))
+}
+
+/// The next token. The grammar is checked on the token the samplers pick
+/// first, and applied to the whole vocabulary (about 250,000 tokens, slow)
+/// only when that token breaks it, as llama.cpp's own server does.
+fn sample(ctx: &LlamaContext, chain: &mut LlamaSampler, grammar: &mut LlamaSampler) -> Result<LlamaToken, String> {
+    let logits = ctx.get_logits_ith(-1);
+    let candidates = || -> LlamaTokenDataArray {
+        LlamaTokenDataArray::new(
+            logits.iter().enumerate().map(|(i, &l)| LlamaTokenData::new(LlamaToken::new(i as i32), l, 0.0)).collect(),
+            false,
+        )
+    };
+    let mut all = candidates();
+    all.apply_sampler(chain);
+    let picked = all.selected_token().ok_or("no token selected")?;
+    let mut single = LlamaTokenDataArray::new(vec![LlamaTokenData::new(picked, 1.0, 0.0)], false);
+    single.apply_sampler(grammar);
+    let token = if single.data[0].logit().is_finite() {
+        picked
+    } else {
+        let mut all = candidates();
+        all.apply_sampler(grammar);
+        all.apply_sampler(chain);
+        all.selected_token().ok_or("no token allowed by the schema")?
+    };
+    grammar.accept(token);
+    chain.accept(token);
+    Ok(token)
+}
