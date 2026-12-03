@@ -625,6 +625,22 @@ export type AdviceState =
   /** `notAnalyzed`: the photo is not analysed yet; `advisorFailed`, `timeout`… */
   | { status: 'failed'; code: string; message: string }
 
+/** A message of a conversation with the advisor about a photo (which starts from its comment). */
+export interface ChatMessage {
+  role: 'user' | 'assistant'
+  text: string
+}
+
+/** Where the advisor's answer in a conversation stands. */
+export type ChatState =
+  /** it reads the message (the photo first, the first time) */
+  | { status: 'thinking' }
+  /** the answer so far, streamed */
+  | { status: 'writing'; text: string }
+  | { status: 'done'; text: string; seconds: number }
+  /** `noAdvice`: the photo has no comment yet */
+  | { status: 'failed'; code: string; message: string }
+
 export type AdvisorFitVerdict = 'good' | 'slow' | 'unsupported'
 /** `noGpu`: no usable graphics card, the processor runs the model (slow) */
 export type AdvisorFitReason = 'memoryLow' | 'memoryTooLow' | 'slowChip' | 'noGpu' | 'intelMac' | 'helperMissing'
@@ -768,6 +784,15 @@ export interface CullApi {
   advise(projectId: string, photoId: string, upcoming: string[]): Promise<AdviceState>
   /** nothing to comment any more (the advisor hidden, the loupe closed) */
   stopAdvice(): Promise<void>
+  /**
+   * The advisor's next answer in a conversation about a photo, which starts
+   * from its comment: `messages` are the exchanges since (the photographer's
+   * last). Resolves at once; the answer comes as `advisor-chat` events,
+   * before any other comment.
+   */
+  advisorChat(projectId: string, photoId: string, messages: ChatMessage[]): Promise<void>
+  /** stops the answer under way */
+  advisorChatCancel(): Promise<void>
 
   /** native folder picker; null when cancelled */
   pickFolder(): Promise<string | null>
@@ -830,6 +855,8 @@ export interface CullEvents {
   'model-pack': ModelPack
   /** where the advisor's comment on a photo stands */
   advice: { projectId: string; photoId: string; state: AdviceState }
+  /** where the advisor's answer in a conversation stands */
+  'advisor-chat': { projectId: string; photoId: string; state: ChatState }
   /**
    * UI addition: photos changed outside an analysis (preview generated after
    * a scan, marks changed elsewhere…). The UI upserts them by id.
@@ -912,6 +939,8 @@ export const COMMANDS = {
   advisorStatus: 'advisor_status',
   advise: 'advise',
   stopAdvice: 'stop_advice',
+  advisorChat: 'advisor_chat',
+  advisorChatCancel: 'advisor_chat_cancel',
   pickFolder: 'pick_folder',
   listProjects: 'list_projects',
   openFolder: 'open_folder',
@@ -942,7 +971,8 @@ export const COMMANDS = {
  * `open_folder` ← `{ path, recursive }`, `start_analysis` ←
  * `{ projectId, settings }`, `plus_offer` / `plus_checkout` ← `{ lang }`,
  * `plus_activate` ← `{ key }`, the pack commands ← `{ pack }`,
- * `advise` ← `{ projectId, photoId, upcoming }`. (Tauri converts camelCase argument keys
+ * `advise` ← `{ projectId, photoId, upcoming }`, `advisor_chat` ←
+ * `{ projectId, photoId, messages }`. (Tauri converts camelCase argument keys
  * to the Rust snake_case parameters.)
  */
 export type CommandName = (typeof COMMANDS)[keyof typeof COMMANDS]

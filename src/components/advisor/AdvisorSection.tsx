@@ -1,7 +1,7 @@
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
-import { ChevronDown, CircleAlert, CircleCheck, Lightbulb, Loader, RotateCcw, ShieldCheck, Sparkles } from 'lucide-react'
+import { ChevronDown, CircleAlert, CircleCheck, Lightbulb, Loader, MessageCircle, RotateCcw, ShieldCheck, Sparkles } from 'lucide-react'
 import { useEffect, useRef, type ReactNode } from 'react'
-import type { AdviceState, PhotoView } from '@/lib/contract'
+import type { Advice, AdviceState, PhotoView } from '@/lib/contract'
 import { cn } from '@/lib/cn'
 import { formatPercent } from '@/lib/format'
 import { useT } from '@/lib/i18n'
@@ -10,6 +10,7 @@ import { useAppStore } from '@/store/app-store'
 import { usePlusStore } from '@/store/plus-store'
 import { usePrefsStore } from '@/store/prefs-store'
 import { useReviewStore } from '@/store/review-store'
+import { chatLayoutId } from './AdvisorChat'
 import { formatSeconds } from './AdvisorSettings'
 
 /** Photos asked ahead of the one on screen, in the direction the photographer goes. */
@@ -122,10 +123,22 @@ function Body({ photo, state, onRetry }: { photo: PhotoView; state: AdviceState 
     )
   }
   if (state?.status !== 'done') return <Working state={state} />
-  const { advice, seconds } = state
+  return <AdviceCard photo={photo} advice={state.advice} seconds={state.seconds} />
+}
+
+/**
+ * The comment, as a card that opens the conversation with the advisor (it
+ * grows into it, and back when the conversation closes).
+ */
+function AdviceCard({ photo, advice, seconds }: { photo: PhotoView; advice: Advice; seconds: number | null }) {
+  const t = useT()
+  const projectId = useReviewStore((s) => s.projectId)
+  const chatting = useAdvisorStore((s) => s.chat?.photoId === photo.id)
+  const reduce = useReducedMotion()
   const empty = advice.strengths.length === 0 && advice.issues.length === 0
-  return (
-    <motion.div initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25, ease: 'easeOut' }} className="space-y-3.5">
+  const open = () => projectId && useAdvisorStore.getState().openChat(projectId, photo.id)
+  const content = (
+    <>
       {empty ? (
         <p className="text-[13px] text-default-500">{t('advisor.nothing')}</p>
       ) : (
@@ -134,10 +147,36 @@ function Body({ photo, state, onRetry }: { photo: PhotoView; state: AdviceState 
           <Lines icon={CircleAlert} tone="text-warning" title={t('advisor.issues')} items={advice.issues} />
         </>
       )}
-      <p className="flex items-center gap-1.5 text-[11px] text-default-400">
-        <ShieldCheck className="size-3 shrink-0" aria-hidden />
-        {seconds !== null ? t('advisor.localSeconds', { seconds: formatSeconds(seconds) }) : t('advisor.local')}
-      </p>
+      <div className="flex items-center justify-between gap-2">
+        <p className="flex min-w-0 items-center gap-1.5 text-[11px] text-default-400">
+          <ShieldCheck className="size-3 shrink-0" aria-hidden />
+          <span className="truncate">{seconds !== null ? t('advisor.localSeconds', { seconds: formatSeconds(seconds) }) : t('advisor.local')}</span>
+        </p>
+        <button
+          type="button"
+          onClick={open}
+          title={t('advisor.chat.openHint')}
+          className="focus-ring inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full bg-[#5840f0]/15 px-3 text-[12px] font-medium text-[#5840f0] transition-[background-color,scale] duration-150 hover:bg-[#5840f0]/25 active:scale-[0.96] dark:bg-[#5840f0]/25 dark:text-[#c3b9fa]"
+        >
+          <MessageCircle className="size-3.5" />
+          {t('advisor.chat.open')}
+        </button>
+      </div>
+    </>
+  )
+  // While the conversation is open, the card stays as a placeholder: the
+  // window took its place (shared layout).
+  if (chatting) return <div className="space-y-3.5 rounded-[14px] border border-transparent p-3 opacity-0">{content}</div>
+  return (
+    <motion.div
+      layoutId={reduce ? undefined : chatLayoutId(photo.id)}
+      style={{ borderRadius: 14 }}
+      initial={{ opacity: 0, y: 4 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ type: 'spring', duration: 0.5, bounce: 0.12 }}
+      className="space-y-3.5 border border-white/[0.06] bg-white/[0.02] p-3"
+    >
+      {content}
     </motion.div>
   )
 }
@@ -171,15 +210,17 @@ export function AdvisorSection({ photo }: { photo: PhotoView }) {
   const status = useAdvisorStore((s) => s.status)
   const plus = usePlusStore((s) => s.status.active)
   const open = usePrefsStore((s) => s.advisorOpen)
+  const enabled = usePrefsStore((s) => s.advisorEnabled)
   const toggle = usePrefsStore((s) => s.toggleAdvisor)
   const projectId = useReviewStore((s) => s.projectId)
   const state = useAdvisorStore((s) => (projectId ? s.advice[adviceKey(projectId, photo.id)] : undefined))
   const packState = status?.pack.state
   const ready = packState?.status === 'ready'
   // Plus is the engine's call (it answers `plusRequired`): an installed pack stays usable as long as Plus is.
-  const active = Boolean(open && ready && photo.status === 'analyzed')
+  const active = Boolean(enabled && open && ready && photo.status === 'analyzed')
   useAdvisorRequests(active)
-  if (!status || !packState) return null
+  // Turned off in Settings → AI advisor: no section at all.
+  if (!status || !packState || (!enabled && ready)) return null
 
   const openSettings = () => useAppStore.getState().openDialog('settings', 'advisor')
   const retry = () => {

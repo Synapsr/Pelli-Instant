@@ -302,6 +302,22 @@ describe('mock engine', () => {
     expect((await api.modelPack()).id).toBe('maximum')
   }, 30_000)
 
+  it('talks about a photo, the answer streamed', async () => {
+    const api = engine('mockAdvisor=ready&mockPlus=active')
+    const states: string[] = []
+    let text = ''
+    api.on('advisor-chat', (e) => {
+      states.push(e.state.status)
+      if (e.state.status === 'done') text = e.state.text
+    })
+    await api.advisorChat('p', 'x', [{ role: 'user', text: 'Quel recadrage ?' }])
+    await until(() => states.includes('done'), 10_000)
+    expect(states[0]).toBe('thinking')
+    expect(states).toContain('writing')
+    expect(text.length).toBeGreaterThan(20)
+    await expect(engine('mockAdvisor=ready&mockPlus=none').advisorChat('p', 'x', [{ role: 'user', text: '?' }])).rejects.toMatchObject({ code: 'plusRequired' })
+  })
+
   it('analyses in maximum precision only with Plus, once the pack is ready', async () => {
     const api = engine('mockPlus=active')
     await api.setSettings({ precision: 'maximum' })

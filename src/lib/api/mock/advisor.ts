@@ -1,4 +1,4 @@
-import type { Advice, AdviceState, AdvisorFit, AdvisorStatus, Assessment, CullEvents, Language, ModelPack, ModelPackState } from '@/lib/contract'
+import type { Advice, AdviceState, AdvisorFit, AdvisorStatus, Assessment, ChatMessage, CullEvents, Language, ModelPack, ModelPackState } from '@/lib/contract'
 import { hashString } from '@/lib/procedural/random'
 import { CullError } from '../errors'
 
@@ -47,6 +47,20 @@ const LINES: Record<'fr' | 'en', { strengths: string[]; issues: string[]; reject
     issues: ['The guest’s arm is cut at the right edge.', 'The sky is blown out at the top left, without detail.', 'The horizon tilts slightly to the right.', 'A glass on the table distracts in the foreground.'],
     rejected: ['The main face is blurred, the focus is on the background.', 'The groom’s eyes are closed at the moment of the shot.', 'The image is too dark: the faces are lost in the shadows.'],
   },
+}
+
+/** What the mock advisor answers in a conversation, by language (English for the others). */
+const REPLIES: Record<'fr' | 'en', string[]> = {
+  fr: [
+    'Regardez le bras de l’invité au bord droit : il est coupé au coude, et l’œil sort du cadre par là. Un recadrage en 4:5 qui le retire entièrement garderait toute l’émotion du centre.',
+    'Vous avez raison, si l’intention était de montrer tout le lieu, la petite taille du couple se défend. Je baisserais alors un peu les hautes lumières du ciel pour que l’œil revienne vers eux.',
+    'Pour la prochaine fois, un pas sur la gauche aurait dégagé l’invité du bord et placé la fenêtre derrière la mariée, en contre-jour doux.',
+  ],
+  en: [
+    'Look at the guest’s arm at the right edge: it is cut at the elbow, and the eye leaves the frame there. A 4:5 crop removing it entirely would keep all the emotion in the centre.',
+    'You are right, if the intention was to show the whole place, the couple’s small size makes sense. I would then lower the sky’s highlights a little so the eye comes back to them.',
+    'Next time, a step to the left would have cleared the guest from the edge and put the window behind the bride, as a soft backlight.',
+  ],
 }
 
 function adviceFor(language: Language, photoId: string, a: Assessment): Advice {
@@ -133,6 +147,7 @@ export function createMockAdvisor(d: MockAdvisorDeps) {
   let wanted: { projectId: string; photoId: string }[] = []
   let running: { projectId: string; photoId: string; cancel: () => void; state: AdviceState } | null = null
   let warm = false
+  let stopChat: (() => void) | null = null
   const key = (p: string, id: string) => `${p}/${id}`
 
   const emitState = (projectId: string, photoId: string, s: AdviceState) => {
@@ -219,6 +234,30 @@ export function createMockAdvisor(d: MockAdvisorDeps) {
       wanted = []
       running?.cancel()
       running = null
+    },
+    chat: (projectId: string, photoId: string, messages: ChatMessage[]): void => {
+      if (!d.plusActive()) throw new CullError('plusRequired', 'The advisor is part of Pelli Instant Plus')
+      if (state.status !== 'ready') throw new CullError('advisorUnavailable', 'The advisor pack is not installed')
+      stopChat?.()
+      const replies = REPLIES[d.language() === 'fr' ? 'fr' : 'en']
+      const words = replies[(messages.filter((m) => m.role === 'user').length - 1) % replies.length].split(' ')
+      const timers: ReturnType<typeof setTimeout>[] = []
+      stopChat = () => timers.forEach(clearTimeout)
+      const started = performance.now()
+      const emit = (s: import('@/lib/contract').ChatState) => d.emit('advisor-chat', { projectId, photoId, state: s })
+      emit({ status: 'thinking' })
+      const first = 900 / d.speed
+      words.forEach((_, i) => timers.push(setTimeout(() => emit({ status: 'writing', text: words.slice(0, i + 1).join(' ') }), first + (i * 55) / d.speed)))
+      timers.push(
+        setTimeout(() => {
+          stopChat = null
+          emit({ status: 'done', text: words.join(' '), seconds: (performance.now() - started) / 1000 })
+        }, first + (words.length * 55) / d.speed + 50),
+      )
+    },
+    chatCancel: () => {
+      stopChat?.()
+      stopChat = null
     },
   }
 }

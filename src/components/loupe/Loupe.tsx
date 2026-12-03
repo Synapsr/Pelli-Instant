@@ -1,6 +1,8 @@
 import { Button, Tooltip } from '@heroui/react'
 import { Award, ChevronLeft, ChevronRight, Layers, LayoutGrid, Maximize2, Minimize2, PanelRight } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { AnimatePresence } from 'framer-motion'
+import { AdvisorChat } from '@/components/advisor/AdvisorChat'
 import { MarkFlash } from '@/components/review/MarkFlash'
 import { useLargePreview } from '@/hooks/use-large-preview'
 import { zoomTarget } from '@/hooks/use-workspace-keyboard'
@@ -9,6 +11,7 @@ import { formatNumber } from '@/lib/format'
 import { useT } from '@/lib/i18n'
 import { altLabel } from '@/lib/platform'
 import { effectiveSort, framePosition, groupOrder, isBest } from '@/lib/review/view'
+import { useAdvisorStore } from '@/store/advisor-store'
 import { usePrefsStore } from '@/store/prefs-store'
 import { useReviewStore } from '@/store/review-store'
 import { useWorkspaceStore } from '@/store/workspace-store'
@@ -84,6 +87,7 @@ export function Loupe() {
   const inspectorOpen = usePrefsStore((s) => s.inspectorOpen)
   const toggleInspector = usePrefsStore((s) => s.toggleInspector)
   const [hoverFace, setHoverFace] = useState<number | null>(null)
+  const chatting = useAdvisorStore((s) => s.chat !== null && s.chat.photoId === focusId)
   const chrome = useIdleChrome(fullscreen)
   const index = focusSlot ? ids.indexOf(focusSlot) : -1
   const url = useLargePreview(projectId, focusId, [nextFrame, ids[index + 1], ids[index - 1], ids[index + 2]])
@@ -230,6 +234,7 @@ export function Loupe() {
         </div>
         {!fullscreen && <Filmstrip />}
       </div>
+      <AnimatePresence>{chatting && photo && <AdvisorChat key="advisor-chat" photo={photo} previewUrl={url} />}</AnimatePresence>
       {inspectorOpen && !fullscreen && (
         <Inspector
           photo={photo}

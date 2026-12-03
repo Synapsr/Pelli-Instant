@@ -48,6 +48,8 @@ export function createInvokeApi(rawInvoke: Invoke, on: Subscribe): CullApi {
     advisorStatus: () => call(COMMANDS.advisorStatus),
     advise: (projectId, photoId, upcoming) => call(COMMANDS.advise, { projectId, photoId, upcoming }),
     stopAdvice: () => call(COMMANDS.stopAdvice),
+    advisorChat: (projectId, photoId, messages) => call(COMMANDS.advisorChat, { projectId, photoId, messages }),
+    advisorChatCancel: () => call(COMMANDS.advisorChatCancel),
 
     pickFolder: () => call(COMMANDS.pickFolder),
     listProjects: () => call(COMMANDS.listProjects),

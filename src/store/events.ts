@@ -57,6 +57,7 @@ export function connectEvents(engine: CullApi): () => void {
     engine.on('auth-changed', (auth) => useAppStore.getState().setAuth(auth)),
     engine.on('model-pack', (pack) => (pack.id === 'advisor' ? useAdvisorStore.getState().onPack(pack) : usePackStore.getState().onPack(pack))),
     engine.on('advice', (e) => useAdvisorStore.getState().onAdvice(e)),
+    engine.on('advisor-chat', (e) => useAdvisorStore.getState().onChat(e)),
     engine.on('update-status', (status) => useUpdateStore.getState().onStatus(status)),
     engine.on('plus', (status) => usePlusStore.getState().onStatus(status)),
   ]

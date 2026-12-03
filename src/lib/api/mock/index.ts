@@ -978,6 +978,8 @@ export function createMockApi(options: MockOptions = {}): CullApi {
     advisorStatus: () => respond(() => advisor.status(), 40),
     advise: (projectId, photoId, upcoming) => respond(() => advisor.advise(projectId, photoId, upcoming), 30),
     stopAdvice: () => respond(() => advisor.stop(), 10),
+    advisorChat: (projectId, photoId, messages) => respond(() => advisor.chat(projectId, photoId, messages), 20),
+    advisorChatCancel: () => respond(() => advisor.chatCancel(), 10),
 
     pickFolder: () => respond(NEW_FOLDER.rootPath, 350),
     listProjects: async () => {

@@ -2,12 +2,15 @@ import { Button } from '@heroui/react'
 import { AlertTriangle, CircleCheck, Cpu, Download, MessageSquareText, ShieldCheck, Sparkles, XCircle } from 'lucide-react'
 import { PackStatus, type PackActions, type PackCopy } from '@/components/precision/PackStatus'
 import { PlusBadge } from '@/components/plus/PlusBadge'
+import { SettingRow } from '@/components/ui/SettingRow'
+import { Toggle } from '@/components/ui/Toggle'
 import type { AdvisorFit, AdvisorStatus } from '@/lib/contract'
 import { cn } from '@/lib/cn'
 import { formatBytes, formatNumber } from '@/lib/format'
 import { useLanguage, useT } from '@/lib/i18n'
 import { useAdvisorStore } from '@/store/advisor-store'
 import { usePlusStore } from '@/store/plus-store'
+import { usePrefsStore } from '@/store/prefs-store'
 
 /** "16 Go": memory is sold in binary gigabytes. */
 export function formatMemory(bytes: number): string {
@@ -98,6 +101,8 @@ function AdvisorPanel({ status }: { status: AdvisorStatus }) {
   const plus = usePlusStore((s) => s.status.active)
   const openPlus = usePlusStore((s) => s.openDialog)
   const line = useAdvisorPackLine(status)
+  const enabled = usePrefsStore((s) => s.advisorEnabled)
+  const setEnabled = usePrefsStore((s) => s.setAdvisorEnabled)
   const { pack, fit } = status
   const absent = pack.state.status === 'absent'
   const ready = pack.state.status === 'ready'
@@ -148,7 +153,15 @@ function AdvisorPanel({ status }: { status: AdvisorStatus }) {
       </div>
 
       {ready && (
-        <div className="mt-5 space-y-2 border-t border-white/[0.06] pt-4">
+        <div className="mt-4">
+          <SettingRow label={t('advisor.settings.enabled')} hint={t('advisor.settings.enabledHint')}>
+            <Toggle isSelected={enabled} onValueChange={setEnabled} aria-label={t('advisor.settings.enabled')} />
+          </SettingRow>
+        </div>
+      )}
+
+      {ready && enabled && (
+        <div className="mt-2 space-y-2 border-t border-white/[0.06] pt-4">
           <p className="flex items-start gap-2 text-pretty text-[12px] leading-snug text-default-500">
             <MessageSquareText className="mt-px size-3.5 shrink-0 text-default-400" aria-hidden />
             {t('advisor.settings.howTo')}

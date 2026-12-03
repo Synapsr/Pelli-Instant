@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { api, toCullError } from '@/lib/api'
-import type { AdviceState, AdvisorStatus, ModelPack } from '@/lib/contract'
+import type { AdviceState, AdvisorStatus, ChatMessage, ChatState, ModelPack } from '@/lib/contract'
 import { t } from '@/lib/i18n'
 import { notify } from '@/lib/notify'
 import { usePlusStore } from './plus-store'
@@ -11,10 +11,28 @@ import { usePlusStore } from './plus-store'
  * screen and the next ones; each comment arrives as `advice` events and is
  * kept here by photo.
  */
+/** A conversation about a photo: the exchanges since its comment, and the answer under way. */
+export interface Conversation {
+  messages: ChatMessage[]
+  answer: ChatState | null
+}
+
 interface AdvisorState {
   status: AdvisorStatus | null
   /** `projectId/photoId` → where its comment stands */
   advice: Record<string, AdviceState>
+  /** `projectId/photoId` → its conversation, kept for the session */
+  conversations: Record<string, Conversation>
+  /** the photo whose conversation is open */
+  chat: { projectId: string; photoId: string } | null
+  openChat: (projectId: string, photoId: string) => void
+  closeChat: () => void
+  /** the photographer's message, then the advisor's answer (`advisor-chat` events) */
+  sendChat: (text: string) => Promise<void>
+  /** asks the last message again, after a failed answer */
+  retryChat: () => Promise<void>
+  cancelChat: () => void
+  onChat: (e: { projectId: string; photoId: string; state: ChatState }) => void
   load: () => Promise<void>
   /** engine events */
   onPack: (pack: ModelPack) => void
@@ -32,9 +50,82 @@ export const adviceKey = (projectId: string, photoId: string) => `${projectId}/$
 /** When the last event of each photo came: a late answer of `advise` never hides a newer state. */
 const eventAt = new Map<string, number>()
 
+const EMPTY: Conversation = { messages: [], answer: null }
+
 export const useAdvisorStore = create<AdvisorState>((set, get) => ({
   status: null,
   advice: {},
+  conversations: {},
+  chat: null,
+
+  openChat: (projectId, photoId) => {
+    // The photos ahead wait: the conversation has the model to itself.
+    get().stop()
+    set({ chat: { projectId, photoId } })
+  },
+
+  closeChat: () => {
+    const { chat, conversations } = get()
+    if (chat && conversations[adviceKey(chat.projectId, chat.photoId)]?.answer) get().cancelChat()
+    set({ chat: null })
+  },
+
+  sendChat: async (text) => {
+    const chat = get().chat
+    const message = text.trim()
+    if (!chat || !message) return
+    const key = adviceKey(chat.projectId, chat.photoId)
+    const before = get().conversations[key] ?? EMPTY
+    if (before.answer && before.answer.status !== 'failed') return
+    const messages: ChatMessage[] = [...before.messages, { role: 'user', text: message }]
+    set((s) => ({ conversations: { ...s.conversations, [key]: { messages, answer: { status: 'thinking' } } } }))
+    try {
+      await api().advisorChat(chat.projectId, chat.photoId, messages)
+    } catch (error) {
+      const e = toCullError(error)
+      set((s) => ({ conversations: { ...s.conversations, [key]: { messages, answer: { status: 'failed', code: e.code, message: e.message } } } }))
+    }
+  },
+
+  retryChat: async () => {
+    const chat = get().chat
+    if (!chat) return
+    const key = adviceKey(chat.projectId, chat.photoId)
+    const c = get().conversations[key]
+    const last = c?.messages.at(-1)
+    if (!c || last?.role !== 'user') return
+    set((s) => ({ conversations: { ...s.conversations, [key]: { messages: c.messages.slice(0, -1), answer: null } } }))
+    await get().sendChat(last.text)
+  },
+
+  cancelChat: () => {
+    void api()
+      .advisorChatCancel()
+      .catch(() => undefined)
+    const chat = get().chat
+    if (!chat) return
+    const key = adviceKey(chat.projectId, chat.photoId)
+    set((s) => {
+      const c = s.conversations[key]
+      if (!c?.answer) return s
+      // What was written stays, as the advisor's (shorter) answer.
+      const written = c.answer.status === 'writing' ? c.answer.text.trim() : ''
+      const messages: ChatMessage[] = written ? [...c.messages, { role: 'assistant', text: `${written}…` }] : c.messages.slice(0, -1)
+      return { conversations: { ...s.conversations, [key]: { messages, answer: null } } }
+    })
+  },
+
+  onChat: ({ projectId, photoId, state }) => {
+    const key = adviceKey(projectId, photoId)
+    set((s) => {
+      const c = s.conversations[key]
+      if (!c?.answer) return s
+      if (state.status === 'done') {
+        return { conversations: { ...s.conversations, [key]: { messages: [...c.messages, { role: 'assistant', text: state.text }], answer: null } } }
+      }
+      return { conversations: { ...s.conversations, [key]: { ...c, answer: state } } }
+    })
+  },
 
   load: async () => {
     try {
@@ -112,7 +203,7 @@ export const useAdvisorStore = create<AdvisorState>((set, get) => ({
     try {
       const pack = await api().removeModelPack('advisor')
       const status = get().status
-      if (status) set({ status: { ...status, pack }, advice: {} })
+      if (status) set({ status: { ...status, pack }, advice: {}, conversations: {}, chat: null })
     } catch (error) {
       notify({ title: t('errors.generic'), description: toCullError(error).message, tone: 'danger' })
     }
