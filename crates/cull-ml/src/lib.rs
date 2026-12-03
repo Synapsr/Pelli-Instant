@@ -31,8 +31,8 @@ mod runtime;
 pub use cull_types::Precision;
 pub use manifest::{arch, sha256_file};
 pub use maximum::{
-    check_file_outputs, check_model_file, check_references, maximum_pack_files, min_correlation, stale_pack_files,
-    MaximumModels, MaximumText, PackFile, References,
+    advisor_pack_files, check_file_outputs, check_model_file, check_references, maximum_pack_files, min_correlation,
+    stale_pack_files, MaximumModels, MaximumText, PackFile, References,
 };
 
 pub use cull_types::HeadPose;

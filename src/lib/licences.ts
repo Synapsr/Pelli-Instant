@@ -22,8 +22,11 @@ export const LICENCES: Licence[] = [
   { kind: 'model', name: 'DINOv2 ViT-B/14 (Maximum precision)', author: 'Meta AI, ONNX by onnx-community', licence: 'Apache-2.0', url: 'https://github.com/facebookresearch/dinov2' },
   { kind: 'model', name: 'RF-DETR-Seg Small (Maximum precision)', author: 'Roboflow, ONNX conversion by Pelli', licence: 'Apache-2.0', url: 'https://github.com/roboflow/rf-detr' },
   { kind: 'model', name: 'RetinaFace ResNet-50 (Maximum precision)', author: 'biubug6, ONNX conversion by Pelli', licence: 'MIT', url: 'https://github.com/biubug6/Pytorch_Retinaface' },
+  // The local advisor's pack (downloaded on request).
+  { kind: 'model', name: 'Qwen3.5-4B (AI advisor)', author: 'Alibaba Cloud (Qwen team), GGUF by ggml-org', licence: 'Apache-2.0', url: 'https://huggingface.co/Qwen/Qwen3.5-4B' },
   { kind: 'software', name: 'ONNX Runtime', author: 'Microsoft', licence: 'MIT', url: 'https://github.com/microsoft/onnxruntime' },
   { kind: 'software', name: 'ort', author: 'pyke.io', licence: 'MIT / Apache-2.0', url: 'https://ort.pyke.io' },
+  { kind: 'software', name: 'llama.cpp, ggml (AI advisor)', author: 'The ggml authors, through llama-cpp-2 (utilityai)', licence: 'MIT', url: 'https://github.com/ggml-org/llama.cpp' },
   { kind: 'software', name: 'jpeg-encoder', author: 'Volker Ströbel. This software is based in part on the work of the Independent JPEG Group', licence: 'MIT / Apache-2.0, IJG', url: 'https://github.com/vstroebel/jpeg-encoder' },
   { kind: 'software', name: 'zune-jpeg, jpeg-decoder, fast_image_resize, image', author: 'Rust image community', licence: 'MIT / Apache-2.0 / Zlib', url: 'https://github.com/image-rs' },
   { kind: 'software', name: 'kamadak-exif', author: 'KAMADA Ken\'ichi', licence: 'BSD-2-Clause', url: 'https://github.com/kamadak/exif-rs' },

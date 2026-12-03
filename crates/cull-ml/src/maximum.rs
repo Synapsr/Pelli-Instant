@@ -160,8 +160,8 @@ const _: () = {
     assert_send_sync::<MaximumModels>();
 };
 
-/// One file of the Maximum pack, for the downloader (its URL comes from
-/// Pelli, its checksum from the manifest compiled in).
+/// One file of an optional pack (Maximum, advisor), for the downloader (its
+/// URL comes from Pelli, its checksum from the manifest compiled in).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PackFile {
     pub id: String,
@@ -170,15 +170,25 @@ pub struct PackFile {
     pub size: u64,
 }
 
-/// The files of the Maximum pack (from the compiled-in manifest).
-pub fn maximum_pack_files() -> Vec<PackFile> {
-    manifest::bundle("maximum")
+fn pack_files(bundle: &str) -> Vec<PackFile> {
+    manifest::bundle(bundle)
         .map(|v| {
             v.into_iter()
                 .map(|e| PackFile { id: e.id.clone(), file: e.file.clone(), sha256: e.sha256.clone(), size: e.size })
                 .collect()
         })
         .unwrap_or_default()
+}
+
+/// The files of the Maximum pack (from the compiled-in manifest).
+pub fn maximum_pack_files() -> Vec<PackFile> {
+    pack_files("maximum")
+}
+
+/// The files of the advisor pack: the vision model run by the
+/// `pelli-advisor` helper (`crates/cull-advisor`), not by ONNX Runtime.
+pub fn advisor_pack_files() -> Vec<PackFile> {
+    pack_files("advisor")
 }
 
 /// Files the pack no longer uses: the int8 DINOv2 of version 1.1.0.

@@ -1,7 +1,8 @@
 import { Button, Modal, ModalBody, ModalContent } from '@heroui/react'
 import { Toggle } from '@/components/ui/Toggle'
-import { Database, ExternalLink, FolderSearch, Github, Info, PlayCircle, RotateCcw, ScanEye, ShieldCheck, SlidersHorizontal, Sparkles, Volume2, type LucideIcon } from 'lucide-react'
+import { Database, ExternalLink, FolderSearch, Github, Info, Lightbulb, PlayCircle, RotateCcw, ScanEye, ShieldCheck, SlidersHorizontal, Sparkles, Volume2, type LucideIcon } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
+import { AdvisorSettings } from '@/components/advisor/AdvisorSettings'
 import { SensitivityPicker } from '@/components/analysis/SensitivityPicker'
 import { CriteriaList } from '@/components/criteria/CriteriaList'
 import { PlusSettings } from '@/components/plus/PlusSettings'
@@ -29,6 +30,7 @@ import { usePrefsStore } from '@/store/prefs-store'
 const NAV: { tab: SettingsTab; icon: LucideIcon }[] = [
   { tab: 'general', icon: SlidersHorizontal },
   { tab: 'analysis', icon: ScanEye },
+  { tab: 'advisor', icon: Lightbulb },
   { tab: 'plus', icon: Sparkles },
   { tab: 'privacy', icon: ShieldCheck },
   { tab: 'cache', icon: Database },
@@ -48,6 +50,7 @@ export function SettingsDialog() {
             {tab === 'plus' && <PlusSettings />}
             {tab === 'general' && <GeneralPanel />}
             {tab === 'analysis' && <AnalysisPanel />}
+            {tab === 'advisor' && <AdvisorSettings />}
             {tab === 'privacy' && <PrivacySettings />}
             {tab === 'cache' && <CachePanel />}
             {tab === 'about' && <AboutPanel />}

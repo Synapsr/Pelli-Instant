@@ -56,6 +56,7 @@ export const usePackStore = create<PackState>((set, get) => ({
   },
 
   onPack: (pack) => {
+    if (pack.id !== 'maximum') return
     const before = get().pack?.state.status
     set({ pack })
     if (pack.state.status === 'ready' && before !== 'ready') {

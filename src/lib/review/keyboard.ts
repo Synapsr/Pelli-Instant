@@ -22,6 +22,8 @@ export type ShortcutAction =
   | { type: 'search' }
   | { type: 'export' }
   | { type: 'zoom' }
+  /** the local advisor's comment, in the loupe's inspector (A) */
+  | { type: 'advisor' }
   | { type: 'undo' }
   | { type: 'help' }
   | { type: 'winner'; index: number }
@@ -101,6 +103,7 @@ export function resolveShortcut(e: KeyInput, context: KeyContext): ShortcutActio
   if (key === 'c') return { type: 'compare' }
   if (key === 'g') return { type: 'group' }
   if (key === 'z') return { type: 'zoom' }
+  if (key === 'a' && context === 'loupe') return { type: 'advisor' }
 
   const digit = digitOf(e)
   if (digit !== null) {

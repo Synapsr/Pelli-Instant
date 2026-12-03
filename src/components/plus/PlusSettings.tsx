@@ -151,8 +151,6 @@ export function PlusSettings() {
         )}
       </div>
 
-      <p className="mt-5 text-pretty text-[12px] text-default-400">{t('plus.soon')}</p>
-
       <ConfirmDialog
         open={confirmRelease}
         title={t('plus.settings.releaseTitle')}

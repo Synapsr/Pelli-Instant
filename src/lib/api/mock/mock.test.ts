@@ -276,6 +276,48 @@ describe('mock engine', () => {
     expect((await api.removeModelPack()).state.status).toBe('absent')
   }, 30_000)
 
+  it('comments the photo on screen, then the next, and keeps them', async () => {
+    const free = engine('mockAdvisor=ready&mockPlus=none')
+    expect((await free.advisorStatus()).fit.verdict).toBe('good')
+    const [first] = await free.listProjects()
+    await expect(free.advise(first.id, 'x', [])).rejects.toMatchObject({ code: 'plusRequired' })
+
+    const api = engine('mockAdvisor=ready&mockPlus=active')
+    const [project] = (await api.listProjects()).filter((p) => p.analyzedAt !== null)
+    const photos = (await api.getProject(project.id)).photos.filter((p) => p.status === 'analyzed')
+    const [a, b] = [photos[0].id, photos[1].id]
+    const done = new Map<string, string[]>()
+    api.on('advice', (e) => {
+      if (e.state.status === 'done') done.set(e.photoId, [...e.state.advice.strengths, ...e.state.advice.issues])
+    })
+    expect((await api.advise(project.id, a, [b])).status).toBe('queued')
+    await until(() => done.has(a) && done.has(b), 20_000)
+    expect(done.get(a)!.length).toBeGreaterThan(0)
+    // Kept: coming back answers at once.
+    expect(await api.advise(project.id, a, [])).toMatchObject({ status: 'done', seconds: null })
+    await api.stopAdvice()
+    expect((await api.removeModelPack('advisor')).state.status).toBe('absent')
+    await expect(api.advise(project.id, a, [])).rejects.toMatchObject({ code: 'advisorUnavailable' })
+    // The Maximum pack is untouched.
+    expect((await api.modelPack()).id).toBe('maximum')
+  }, 30_000)
+
+  it('talks about a photo, the answer streamed', async () => {
+    const api = engine('mockAdvisor=ready&mockPlus=active')
+    const states: string[] = []
+    let text = ''
+    api.on('advisor-chat', (e) => {
+      states.push(e.state.status)
+      if (e.state.status === 'done') text = e.state.text
+    })
+    await api.advisorChat('p', 'x', [{ role: 'user', text: 'Quel recadrage ?' }])
+    await until(() => states.includes('done'), 10_000)
+    expect(states[0]).toBe('thinking')
+    expect(states).toContain('writing')
+    expect(text.length).toBeGreaterThan(20)
+    await expect(engine('mockAdvisor=ready&mockPlus=none').advisorChat('p', 'x', [{ role: 'user', text: '?' }])).rejects.toMatchObject({ code: 'plusRequired' })
+  })
+
   it('analyses in maximum precision only with Plus, once the pack is ready', async () => {
     const api = engine('mockPlus=active')
     await api.setSettings({ precision: 'maximum' })

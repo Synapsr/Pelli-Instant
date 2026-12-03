@@ -48,6 +48,9 @@ describe('keyboard shortcuts', () => {
 
   it('maps command shortcuts with Cmd or Ctrl', () => {
     expect(resolveShortcut(key('a', { metaKey: true }), 'grid')).toEqual({ type: 'selectAll' })
+    // A shows the advisor in the loupe only.
+    expect(resolveShortcut(key('a'), 'loupe')).toEqual({ type: 'advisor' })
+    expect(resolveShortcut(key('a'), 'grid')).toBeNull()
     expect(resolveShortcut(key('f', { ctrlKey: true }), 'grid')).toEqual({ type: 'search' })
     expect(resolveShortcut(key('e', { metaKey: true }), 'grid')).toEqual({ type: 'export' })
     expect(resolveShortcut(key('z', { ctrlKey: true }), 'grid')).toEqual({ type: 'undo' })

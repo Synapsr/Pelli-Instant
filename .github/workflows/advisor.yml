@@ -1,0 +1,152 @@
+name: Advisor
+
+# The local advisor's helper (crates/cull-advisor) built as the installers
+# build it, then run with the real model (the advisor pack, 3.4 GB, from its
+# public origins) on the platforms it ships for: a Windows x64 runner (its
+# Vulkan build and its processor build; the runner has no GPU, so both run
+# on the processor, which is the path of a PC without a usable graphics
+# card) and a macOS arm64 one (the Metal build: it lists the runner's GPU,
+# then runs on the processor, the runner's virtual GPU and 7 GB of memory
+# being far too slow for the model). Also weekly: the files must stay
+# downloadable.
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - crates/cull-advisor/**
+      - crates/cull-engine/src/advisor/**
+      - models/manifest.json
+      - scripts/build-advisor.mjs
+      - scripts/advisor-smoke.mjs
+      - Cargo.lock
+      - rust-toolchain.toml
+      - .github/workflows/advisor.yml
+  push:
+    branches: [main]
+    paths:
+      - crates/cull-advisor/**
+      - models/manifest.json
+      - scripts/build-advisor.mjs
+      - scripts/advisor-smoke.mjs
+      - Cargo.lock
+      - rust-toolchain.toml
+      - .github/workflows/advisor.yml
+  schedule:
+    - cron: '41 4 * * 1'
+  workflow_dispatch:
+
+concurrency:
+  group: advisor-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  helper:
+    name: Advisor helper (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows x64
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+          - name: macOS arm64
+            os: macos-latest
+            target: aarch64-apple-darwin
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        run: rustup toolchain install && rustup target add ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          prefix-key: v1-rust
+          shared-key: advisor
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # As in the release workflow.
+      - name: Vulkan SDK (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          VULKAN_VERSION: 1.4.363.1
+        run: |
+          curl.exe -fsSL -o "$env:RUNNER_TEMP\VulkanSDK-Installer.exe" "https://sdk.lunarg.com/sdk/download/$env:VULKAN_VERSION/windows/vulkansdk-windows-X64-$env:VULKAN_VERSION.exe"
+          & "$env:RUNNER_TEMP\VulkanSDK-Installer.exe" --accept-licenses --default-answer --confirm-command install
+          Add-Content $env:GITHUB_ENV "VULKAN_SDK=C:\VulkanSDK\$env:VULKAN_VERSION"
+          Add-Content $env:GITHUB_PATH "C:\VulkanSDK\$env:VULKAN_VERSION\Bin"
+
+      # The Vulkan build needs Ninja (scripts/build-advisor.mjs, which sets up
+      # the Visual Studio developer environment for itself).
+      - name: Ninja (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: if (-not (Get-Command ninja -ErrorAction SilentlyContinue)) { choco install ninja -y --no-progress }
+      - name: Build the helper(s)
+        run: node scripts/build-advisor.mjs --target ${{ matrix.target }}
+
+      - name: Advisor pack cache
+        uses: actions/cache@v4
+        with:
+          path: models/advisor
+          key: advisor-pack-${{ hashFiles('models/manifest.json') }}
+
+      # The pack's public origins (scripts/probe-model-origins.mjs); the app
+      # gets the same files through Pelli. Sizes and SHA-256 checked after.
+      - name: Advisor pack from its public origins
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p models/advisor
+          node scripts/probe-model-origins.mjs --advisor-urls | while read -r file url; do
+            if [ ! -s "models/advisor/$file" ]; then
+              curl -fsSL --retry 3 --retry-all-errors -o "models/advisor/$file.part" "$url"
+              mv "models/advisor/$file.part" "models/advisor/$file"
+            fi
+          done
+          # Streamed: the model is larger than what Node reads at once (2 GB).
+          node -e '
+            const fs = require("fs"), crypto = require("crypto")
+            const sha256 = (p) => new Promise((ok, ko) => {
+              const h = crypto.createHash("sha256")
+              fs.createReadStream(p).on("data", (d) => h.update(d)).on("end", () => ok(h.digest("hex"))).on("error", ko)
+            })
+            const m = JSON.parse(fs.readFileSync("models/manifest.json", "utf8"))
+            ;(async () => {
+              for (const e of m.models.filter((e) => e.bundle === "advisor")) {
+                const p = `models/advisor/${e.file}`
+                if (fs.statSync(p).size !== e.size || (await sha256(p)) !== e.sha256) { console.error(`${e.file}: wrong size or SHA-256`); process.exit(1) }
+                console.log(`ok ${e.file}`)
+              }
+            })()'
+
+      - name: The model runs (macOS, Metal build)
+        if: runner.os == 'macOS'
+        run: >
+          node scripts/advisor-smoke.mjs --bin src-tauri/binaries/pelli-advisor-${{ matrix.target }}
+          --model models/advisor/Qwen3.5-4B-Q4_K_M.gguf --mmproj models/advisor/mmproj-Qwen3.5-4B-Q8_0.gguf --cpu
+
+      - name: The model runs (Windows, Vulkan build)
+        if: runner.os == 'Windows'
+        run: >
+          node scripts/advisor-smoke.mjs --bin src-tauri/binaries/pelli-advisor-${{ matrix.target }}.exe
+          --model models/advisor/Qwen3.5-4B-Q4_K_M.gguf --mmproj models/advisor/mmproj-Qwen3.5-4B-Q8_0.gguf
+
+      - name: The model runs (Windows, processor build)
+        if: runner.os == 'Windows'
+        run: >
+          node scripts/advisor-smoke.mjs --bin src-tauri/binaries/pelli-advisor-cpu-${{ matrix.target }}.exe
+          --model models/advisor/Qwen3.5-4B-Q4_K_M.gguf --mmproj models/advisor/mmproj-Qwen3.5-4B-Q8_0.gguf --cpu

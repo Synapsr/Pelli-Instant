@@ -190,6 +190,104 @@ HTTP range support. Release builds ignore the variable. The fake Pelli
 (`pnpm fake-pelli`, see [docs/contributing.md](contributing.md#a-fake-pelli-plus-telemetry-sign-in))
 also serves a local copy, behind its fake Plus.
 
+## Advisor: the optional pack
+
+The local advisor (Plus, *Settings → AI advisor*) comments the photo on
+screen in the loupe's inspector: at most two strengths and two weaknesses,
+each one short sentence tied to a visible detail, in the app's language. It
+never changes the verdict, and the photo never leaves the computer. Its
+model is a pack of its own (`bundle: "advisor"`), downloaded and checked
+like the Maximum pack (same states, same codes, same resume), into
+`models/advisor/` next to the library.
+
+| Model | id | File | Size | Licence | What it does here |
+| --- | --- | --- | --- | --- | --- |
+| **Qwen3.5-4B**, Q4_K_M (Alibaba Qwen; GGUF by ggml-org) | `qwen35-4b` | `Qwen3.5-4B-Q4_K_M.gguf` | 3.03 GB | Apache-2.0 | The language model that writes the comment. |
+| **Qwen3.5-4B vision encoder and projector**, Q8_0 (GGUF by ggml-org) | `qwen35-4b-mmproj` | `mmproj-Qwen3.5-4B-Q8_0.gguf` | 367 MB | Apache-2.0 | Turns the photo into the model's input. |
+
+They are GGUF files, run by llama.cpp in the `pelli-advisor` helper
+([`crates/cull-advisor`](../crates/cull-advisor/README.md)), not by ONNX Runtime: on the GPU, Metal
+on a Mac and Vulkan on Windows (the graphics card's own memory as far as it
+holds the model, the rest on the processor), on the processor when there is
+no usable GPU. A separate process, started when the advisor first comments,
+stopped 5 minutes after the last photo, and gone with the app. Their
+upstream is pinned in the manifest's `source` (Hugging Face
+`ggml-org/Qwen3.5-4B-GGUF` at `8d43d974`), and Pelli hands out the links like
+for the Maximum pack (`POST models` with `"pack": "advisor"`).
+
+**Why this model.** Three local vision models of about 4 GB were compared on
+37 photos (weddings, families, events, landscapes, deliberately blurred,
+dark or eyes-closed frames) with the same rules and the engine's measures as
+facts: Qwen3.5-4B, Gemma 4 E4B and Ministral 3 3B (scripts and method in
+`research/advisor-bakeoff`). Qwen3.5-4B was the only one frank enough: it
+names the real defects (eyes closed where the engine found no face, a subject
+too small, motion blur the engine missed) where Gemma left most photos
+without any issue and needed 5.1 GB, and Ministral wrote twice as long,
+flattering, in mixed French and English.
+
+**How it is asked** (`crates/cull-engine/src/advisor/`):
+- the photo at about 0.5 MP: on these photos it said the same as 1.6 MP, three
+  times faster to read;
+- the engine's measures as facts it must not contradict (verdict and reasons,
+  focus, motion blur, exposure, faces, similar shots, aesthetic rank, camera
+  settings when the file has them), in English;
+- its rules in the app's language (French rules write better French than
+  English rules with "answer in French"; the other languages get the English
+  rules and the language to write in), without example sentences (the model
+  copies them);
+- an answer of two lists, constrained by a JSON schema (about 80 tokens);
+- the system prompt stays evaluated from one photo to the next (2 to 3 s less
+  each).
+
+**What is shown.** The answer is tidied: placeholders and empty compliments
+dropped, sentences capitalised and closed. An answer in another script or in
+English when the app is not, or a photo To review or Rejected left without
+any weakness, is asked again once with another seed. Every comment is kept
+in the library with what it was written from (the facts, the model, the
+rules, the language, the file): coming back to a photo shows it at once, and
+it is written again only when one of them changes.
+
+**Speed.** On an M4 (10-core GPU, 32 GB), about 6 to 7 s a photo once the model
+is loaded (1 to 3 s, the first comment of a session), while the photographer
+looks at the photo before: the advisor comments the next two photos ahead, in
+the direction of browsing, so most comments are there on arrival. The
+preparation of the pack comments a drawn image and measures the time here.
+
+**Whether a computer suits it** (`advisor/fit.rs`), said before the download:
+- a Mac: Apple Silicon (the app runs on nothing else on a Mac); the time a
+  photo is estimated from the chip (GPU computing power for the reading,
+  memory bandwidth for the writing, scaled from the M4);
+- a PC: what the helper finds (`pelli-advisor --devices`): a graphics card
+  of 6 GB or more holds the whole model (about 4 s a photo), a smaller one
+  part of it (about 10 s), an integrated GPU shares the computer's memory
+  (about 18 s), and without any the processor runs it (an M4's processor
+  takes 16 s; a PC's, 25 s on 16 threads to 75 s on 4): the app says so
+  (`noGpu`);
+- 16 GB of memory are comfortable; with 8 GB it works but the rest of the
+  computer slows down (the model takes about 4 GB), unless a graphics card
+  holds it; below 8 GB, it does not run;
+- above 20 s a photo the app says it is slow; the preparation of the pack
+  measures the real time, which then replaces the estimate.
+
+**Windows, two builds of the helper.** `pelli-advisor.exe` uses Vulkan, the
+graphics API that the drivers of NVIDIA, AMD and Intel GPUs install (no
+runtime to ship). A computer without it (no GPU driver, a virtual machine)
+cannot even start that build: the app then starts `pelli-advisor-cpu.exe`,
+built for the processor alone. When a graphics driver fails (the helper does
+not start on the GPU, or crashes on it), the app goes on on the processor,
+asks the photo again, and keeps doing so until the next version of the app
+(`advisor.cpu` in the library). The CI (`.github/workflows/advisor.yml`)
+builds both on a Windows runner and runs the model with them, and the Metal
+build on a Mac.
+
+**Known limits.** It writes from what it sees and what the engine measured,
+so it repeats the engine's rare mistakes (a jack-o'-lantern's "eyes"), and
+still sometimes says something the photo does not show (closed eyes on an
+open-eyed groom). The other languages than French and English use rules
+written in English. On Windows the speed depends on the graphics card more
+than on a Mac, and the estimates there are rougher until the preparation
+measures it.
+
 ## Where they come from
 
 [`models/manifest.json`](../models/manifest.json) is the single source of

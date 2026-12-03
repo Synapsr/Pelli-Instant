@@ -444,7 +444,7 @@ impl PelliClient {
     /// None`). 403 `plusRequired` otherwise. A Pelli that predates `arch`
     /// refuses the field (400 `invalid_request`): asked again without it, it
     /// answers the arm64 list, which the caller checks.
-    pub fn models(&self, license: Option<&str>, arch: &str) -> Result<Vec<ModelUrl>> {
+    pub fn models(&self, license: Option<&str>, arch: &str, pack: Option<&str>) -> Result<Vec<ModelUrl>> {
         #[derive(Deserialize)]
         struct R {
             files: Vec<ModelUrl>,
@@ -454,6 +454,12 @@ impl PelliClient {
             None => serde_json::json!({}),
         };
         body["arch"] = arch.into();
+        // The Maximum pack is asked without it, as by every version before
+        // the advisor: a Pelli without the advisor pack refuses the field.
+        if let Some(pack) = pack {
+            body["pack"] = pack.into();
+            return Ok(self.post::<_, R>("models", &body)?.files);
+        }
         match self.post::<_, R>("models", &body) {
             Err(EngineError::Remote { code, message }) if code == "invalid_request" || code == "http_400" => {
                 log::info!("Pelli refused the Maximum pack request with arch ({code}: {message}): asking without it");

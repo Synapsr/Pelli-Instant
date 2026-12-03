@@ -3,6 +3,7 @@
   "bundle": {
     "resources": {
       "windows/DirectML.dll": "./"
-    }
+    },
+    "externalBin": ["binaries/pelli-advisor", "binaries/pelli-advisor-cpu"]
   }
 }

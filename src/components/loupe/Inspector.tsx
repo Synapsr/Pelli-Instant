@@ -2,6 +2,7 @@ import { Button, Tooltip } from '@heroui/react'
 import { useReducedMotion } from 'framer-motion'
 import { Award, CircleCheck, Columns2, Info, Loader } from 'lucide-react'
 import { useEffect, useMemo, useRef, type ReactNode } from 'react'
+import { AdvisorSection } from '@/components/advisor/AdvisorSection'
 import { DecisionDot, DECISION_ICON, DECISION_TEXT } from '@/components/ui/Decision'
 import { ReasonIcon } from '@/components/ui/ReasonIcon'
 import type { FaceView, PhotoView, ScoreBreakdown } from '@/lib/contract'
@@ -64,7 +65,7 @@ function Field({ label, value }: { label: string; value: ReactNode }) {
 
 const BREAKDOWN: (keyof ScoreBreakdown)[] = ['focus', 'exposure', 'eyes', 'aesthetic', 'uniqueness']
 
-/** Right panel of the loupe: decision and reasons, score, close-ups, EXIF, file. */
+/** Right panel of the loupe: decision and reasons, score, the advisor's comment, close-ups, EXIF, file. */
 export function Inspector({ photo, previewUrl, onFocusFace, onHoverFace }: { photo: PhotoView; previewUrl: string | null; onFocusFace: (face: FaceView) => void; onHoverFace: (index: number | null) => void }) {
   const t = useT()
   const group = useReviewStore((s) => {
@@ -144,6 +145,8 @@ export function Inspector({ photo, previewUrl, onFocusFace, onHoverFace }: { pho
           </>
         )}
       </Section>
+
+      <AdvisorSection photo={photo} />
 
       <Section title={t('inspector.closeUps')} aside={photo.faces.length > 0 && <span className="tabular text-xs text-default-400">{photo.faces.length}</span>}>
         <CloseUps faces={photo.faces} src={previewUrl ?? photo.thumbUrl} aspect={aspect} onFocusFace={onFocusFace} onHover={onHoverFace} />

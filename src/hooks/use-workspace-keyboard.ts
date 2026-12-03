@@ -107,6 +107,9 @@ function run(action: ShortcutAction): void {
       }
       ws.setZoom(useWorkspaceStore.getState().zoom.active ? { active: false } : { active: true, ...zoomTarget(review.focusId) })
       break
+    case 'advisor':
+      usePrefsStore.getState().showAdvisor()
+      break
     case 'undo':
       void review.undo()
       break

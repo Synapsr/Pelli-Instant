@@ -25,6 +25,10 @@ export interface PrefsState {
   thumbSize: number
   sidebarOpen: boolean
   inspectorOpen: boolean
+  /** the advisor's section of the inspector is open (the advisor comments the photos while it is) */
+  advisorOpen: boolean
+  /** the advisor comments the photos in the loupe at all (Settings → AI advisor) */
+  advisorEnabled: boolean
   autoAdvance: boolean
   includeSubfolders: boolean
   /** small chimes when an analysis or an export ends */
@@ -38,6 +42,10 @@ export interface PrefsState {
   setThumbSize: (size: number) => void
   toggleSidebar: () => void
   toggleInspector: () => void
+  toggleAdvisor: () => void
+  setAdvisorEnabled: (value: boolean) => void
+  /** A in the loupe: opens the inspector on the advisor, or folds the advisor away */
+  showAdvisor: () => void
   setAutoAdvance: (value: boolean) => void
   setIncludeSubfolders: (value: boolean) => void
   setSounds: (value: boolean) => void
@@ -104,6 +112,8 @@ export const usePrefsStore = create<PrefsState>()(
       thumbSize: 208,
       sidebarOpen: true,
       inspectorOpen: true,
+      advisorOpen: true,
+      advisorEnabled: true,
       autoAdvance: true,
       includeSubfolders: true,
       sounds: true,
@@ -113,6 +123,9 @@ export const usePrefsStore = create<PrefsState>()(
       setThumbSize: (size) => set({ thumbSize: Math.round(Math.min(THUMB_MAX, Math.max(THUMB_MIN, size))) }),
       toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
       toggleInspector: () => set((s) => ({ inspectorOpen: !s.inspectorOpen })),
+      toggleAdvisor: () => set((s) => ({ advisorOpen: !s.advisorOpen })),
+      setAdvisorEnabled: (advisorEnabled) => set({ advisorEnabled }),
+      showAdvisor: () => set((s) => (s.inspectorOpen ? { advisorOpen: !s.advisorOpen } : { inspectorOpen: true, advisorOpen: true })),
       setAutoAdvance: (autoAdvance) => set({ autoAdvance }),
       setIncludeSubfolders: (includeSubfolders) => set({ includeSubfolders }),
       setSounds: (sounds) => set({ sounds }),
@@ -139,6 +152,8 @@ export const usePrefsStore = create<PrefsState>()(
         thumbSize: s.thumbSize,
         sidebarOpen: s.sidebarOpen,
         inspectorOpen: s.inspectorOpen,
+        advisorOpen: s.advisorOpen,
+        advisorEnabled: s.advisorEnabled,
         autoAdvance: s.autoAdvance,
         includeSubfolders: s.includeSubfolders,
         sounds: s.sounds,

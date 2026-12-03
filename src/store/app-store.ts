@@ -11,7 +11,7 @@ import { useWorkspaceStore } from './workspace-store'
 
 export type Screen = 'onboarding' | 'home' | 'analysis' | 'workspace'
 export type Dialog = 'settings' | 'export' | 'shortcuts' | 'preAnalysis'
-export type SettingsTab = 'plus' | 'general' | 'analysis' | 'privacy' | 'cache' | 'about'
+export type SettingsTab = 'plus' | 'general' | 'analysis' | 'advisor' | 'privacy' | 'cache' | 'about'
 
 /** Settings the interface changes itself (the engine keeps the cache's own). */
 export type SettingsPatch = Partial<Pick<AppSettings, 'theme' | 'language' | 'acceleration' | 'background' | 'precision' | 'cull' | 'telemetry' | 'onboarded'>>

@@ -37,16 +37,49 @@ export function PackBar({ state, className }: { state: ModelPackState; className
   )
 }
 
+/** What a pack's line says that is not the Maximum pack's (the advisor's pack). */
+export interface PackCopy {
+  installed: string
+  preparing: string
+  failedCheck: string
+  failedUnsupported: string
+  removeTitle: string
+  removeBody: string
+}
+
+/** What its buttons do: the Maximum pack's store by default. */
+export interface PackActions {
+  download: () => Promise<void>
+  pause: () => Promise<void>
+  remove: () => Promise<void>
+}
+
 const ICON = { initial: { opacity: 0, scale: 0.25, filter: 'blur(4px)' }, animate: { opacity: 1, scale: 1, filter: 'blur(0px)' }, exit: { opacity: 0, scale: 0.25, filter: 'blur(4px)' } }
 
 /**
  * One line under the precision choice: where the Maximum pack stands and the
  * one action that makes sense (pause, resume, retry, delete). Nothing while
- * the pack was never asked for.
+ * the pack was never asked for. The advisor's pack passes its own `copy`
+ * and `actions`.
  */
-export function PackStatus({ pack, wanted, removable = false, className }: { pack: ModelPack; wanted: boolean; removable?: boolean; className?: string }) {
+export function PackStatus({
+  pack,
+  wanted,
+  removable = false,
+  className,
+  copy,
+  actions,
+}: {
+  pack: ModelPack
+  wanted: boolean
+  removable?: boolean
+  className?: string
+  copy?: PackCopy
+  actions?: PackActions
+}) {
   const t = useT()
-  const { download, pause, remove } = usePackStore()
+  const maximumActions = usePackStore()
+  const { download, pause, remove } = actions ?? maximumActions
   const [confirm, setConfirm] = useState(false)
   const [details, setDetails] = useState(false)
   const appInfo = useAppStore((s) => s.appInfo)
@@ -62,7 +95,7 @@ export function PackStatus({ pack, wanted, removable = false, className }: { pac
       /* no clipboard: the details stay on screen */
     }
   }
-  const line = describe(t, pack)
+  const line = describe(t, pack, copy)
   const show = state.status !== 'absent' && (state.status !== 'ready' || removable)
   // Chosen but not usable yet: the next analyses run in Standard meanwhile.
   const waiting = wanted && state.status !== 'ready'
@@ -155,8 +188,8 @@ export function PackStatus({ pack, wanted, removable = false, className }: { pac
       </AnimatePresence>
       <ConfirmDialog
         open={confirm}
-        title={t('settings.analysis.precision.removeTitle')}
-        body={t('settings.analysis.precision.removeBody', { size: formatBytes(pack.diskBytes) })}
+        title={copy?.removeTitle ?? t('settings.analysis.precision.removeTitle')}
+        body={copy?.removeBody ?? t('settings.analysis.precision.removeBody', { size: formatBytes(pack.diskBytes) })}
         confirmLabel={t('settings.analysis.precision.remove')}
         danger
         onConfirm={() => void remove()}
@@ -166,7 +199,7 @@ export function PackStatus({ pack, wanted, removable = false, className }: { pac
   )
 }
 
-function describe(t: ReturnType<typeof useT>, pack: ModelPack): string {
+function describe(t: ReturnType<typeof useT>, pack: ModelPack, copy?: PackCopy): string {
   const { state } = pack
   switch (state.status) {
     case 'absent':
@@ -177,9 +210,9 @@ function describe(t: ReturnType<typeof useT>, pack: ModelPack): string {
       return left !== null && left > 1000 ? `${done} · ${t('settings.analysis.precision.left', { time: formatDuration(left) })}` : done
     }
     case 'preparing':
-      return t('settings.analysis.precision.preparing')
+      return copy?.preparing ?? t('settings.analysis.precision.preparing')
     case 'ready':
-      return t('settings.analysis.precision.installed', { size: formatBytes(pack.diskBytes) })
+      return copy?.installed ?? t('settings.analysis.precision.installed', { size: formatBytes(pack.diskBytes) })
     case 'failed': {
       if (state.code === 'updateRequired') return t('settings.analysis.precision.updateRequired', { size: formatBytes(Math.max(0, state.totalBytes - state.receivedBytes)) })
       if (state.code === 'cancelled') return t('settings.analysis.precision.paused', { percent: formatPercent(state.totalBytes ? state.receivedBytes / state.totalBytes : 0) })
@@ -187,8 +220,8 @@ function describe(t: ReturnType<typeof useT>, pack: ModelPack): string {
       if (state.code === 'diskFull') return t('settings.analysis.precision.failedDisk', { size: formatBytes(packSpaceNeeded(pack)) })
       if (state.code === 'checksum') return t('settings.analysis.precision.failedChecksum')
       if (state.code === 'notFound') return t('settings.analysis.precision.failedUnavailable')
-      if (state.code === 'checkFailed') return t('settings.analysis.precision.failedCheck')
-      if (state.code === 'unsupported') return t('settings.analysis.precision.failedUnsupported')
+      if (state.code === 'checkFailed') return copy?.failedCheck ?? t('settings.analysis.precision.failedCheck')
+      if (state.code === 'unsupported') return copy?.failedUnsupported ?? t('settings.analysis.precision.failedUnsupported')
       return t('settings.analysis.precision.failed')
     }
   }

@@ -1,6 +1,6 @@
 import { Button, Modal, ModalBody, ModalContent, Spinner } from '@heroui/react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
-import { AlertCircle, ArrowLeft, ArrowRight, BellOff, ChartColumn, Check, Copy, ExternalLink, KeyRound, Layers, Lock, ScanFace, Search, Sparkles, X, type LucideIcon } from 'lucide-react'
+import { AlertCircle, ArrowLeft, ArrowRight, BellOff, ChartColumn, Check, Copy, ExternalLink, KeyRound, Layers, Lightbulb, Lock, ScanFace, Search, Sparkles, X, type LucideIcon } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { PHOTOS } from '@/components/onboarding/photos'
 import { LiquidOrb } from '@/components/ui/LiquidOrb'
@@ -21,8 +21,9 @@ const EASE = [0.22, 1, 0.36, 1] as const
 const POLL_MS = 3000
 
 /** What Plus brings, in the photographer's words (the real numbers, no model names). */
-const BENEFITS: { key: 'maximum' | 'duplicates' | 'search' | 'stats' | 'noPromo'; icon: LucideIcon }[] = [
+const BENEFITS: { key: 'maximum' | 'advisor' | 'duplicates' | 'search' | 'stats' | 'noPromo'; icon: LucideIcon }[] = [
   { key: 'maximum', icon: ScanFace },
+  { key: 'advisor', icon: Lightbulb },
   { key: 'duplicates', icon: Layers },
   { key: 'search', icon: Search },
   { key: 'stats', icon: ChartColumn },
@@ -213,8 +214,8 @@ function OfferView() {
   const setView = usePlusStore((s) => s.setView)
   const signIn = usePlusStore((s) => s.signIn)
   const reason = usePlusStore((s) => s.reason)
-  // Opened from the search field or the statistics: what it asked for comes first.
-  const first = reason === 'search' || reason === 'stats' ? reason : null
+  // Opened from the search field, the statistics or the advisor: what it asked for comes first.
+  const first = reason === 'search' || reason === 'stats' || reason === 'advisor' ? reason : null
   const benefits = first ? [...BENEFITS].sort((a, b) => Number(b.key === first) - Number(a.key === first)) : BENEFITS
   return (
     <div className="px-7 pb-5 pt-6">
@@ -280,7 +281,6 @@ function OfferView() {
           <ArrowRight className="size-3.5 transition-transform duration-150 group-hover:translate-x-0.5" aria-hidden />
         </span>
       </button>
-      <p className="mt-3 text-pretty text-center text-[11px] text-default-400">{t('plus.soon')}</p>
     </div>
   )
 }
@@ -456,6 +456,14 @@ function SuccessView() {
       }
     // The statistics behind the dialog unlock as it closes.
     if (reason === 'stats') return { label: t('plus.success.seeStats'), run: close }
+    if (reason === 'advisor')
+      return {
+        label: t('plus.success.installAdvisor'),
+        run: () => {
+          close()
+          useAppStore.getState().openDialog('settings', 'advisor')
+        },
+      }
     return { label: t('plus.success.done'), run: close }
   })()
 
