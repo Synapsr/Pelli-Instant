@@ -58,6 +58,7 @@ export function ShortcutsDialog() {
         { label: 'shortcuts.loupe', keys: [t('shortcuts.space')] },
         { label: 'shortcuts.zoom', keys: ['Z'] },
         { label: 'shortcuts.fullscreen', keys: ['F'] },
+        { label: 'shortcuts.advisor', keys: ['A'] },
         { label: 'shortcuts.compare', keys: ['C'] },
         { label: 'shortcuts.group', keys: ['G'] },
         { label: 'shortcuts.export', keys: [mod, 'E'] },

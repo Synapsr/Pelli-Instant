@@ -573,7 +573,14 @@ export interface AppInfo {
  */
 export type Precision = 'standard' | 'maximum'
 
-/** Download and installation of the optional Maximum pack. */
+/**
+ * The optional packs of Plus: 'maximum' (the Maximum precision's models) and
+ * 'advisor' (the local advisor's vision model). Commands without `pack` are
+ * about 'maximum'.
+ */
+export type PackId = 'maximum' | 'advisor'
+
+/** Download and installation of an optional pack. */
 export type ModelPackState =
   | { status: 'absent' }
   /** resumable: a cancelled or interrupted download restarts where it stopped */
@@ -585,7 +592,7 @@ export type ModelPackState =
   | { status: 'failed'; code: ErrorCode | string; message: string; receivedBytes: number; totalBytes: number }
 
 export interface ModelPack {
-  id: 'maximum'
+  id: PackId
   /** total download size in bytes */
   sizeBytes: number
   /** space used on disk once installed (models + compiled cache), bytes */
@@ -593,6 +600,52 @@ export interface ModelPack {
   /** free space on the disk that receives the pack, null when unknown */
   freeBytes: number | null
   state: ModelPackState
+}
+
+/** A comment of the local advisor: at most two of each, each one short sentence in the app's language. */
+export interface Advice {
+  /** what makes the frame worth keeping */
+  strengths: string[]
+  /** what a demanding photographer would hold against it */
+  issues: string[]
+}
+
+/** Where the advisor's comment on a photo stands. */
+export type AdviceState =
+  /** another photo is being commented first */
+  | { status: 'queued' }
+  /** the advisor starts: its model loads (a few seconds) */
+  | { status: 'loading' }
+  /** the photo and the engine's measures are being read */
+  | { status: 'reading' }
+  /** the comment is being written; `progress` from 0 to 1, estimated */
+  | { status: 'writing'; progress: number }
+  /** `seconds`: how long it took; null when it was kept from earlier */
+  | { status: 'done'; advice: Advice; seconds: number | null }
+  /** `notAnalyzed`: the photo is not analysed yet; `advisorFailed`, `timeout`… */
+  | { status: 'failed'; code: string; message: string }
+
+export type AdvisorFitVerdict = 'good' | 'slow' | 'unsupported'
+export type AdvisorFitReason = 'memoryLow' | 'memoryTooLow' | 'slowChip' | 'intelMac' | 'notYetOnThisSystem' | 'helperMissing'
+
+/** Whether this computer suits the advisor, said before its download. */
+export interface AdvisorFit {
+  verdict: AdvisorFitVerdict
+  reasons: AdvisorFitReason[]
+  memoryBytes: number | null
+  /** "Apple M4 Pro"; null when unknown */
+  chip: string | null
+  /** seconds a photo, estimated from the processor */
+  estimatedSeconds: number | null
+  /** seconds a photo, measured on this computer once the pack is prepared */
+  measuredSeconds: number | null
+}
+
+/** The local advisor, part of Plus: its pack, this computer, the language of its comments. */
+export interface AdvisorStatus {
+  pack: ModelPack
+  fit: AdvisorFit
+  language: Language
 }
 
 /**
@@ -689,18 +742,31 @@ export interface CullApi {
   /** what anonymous telemetry sends */
   telemetryPreview(): Promise<TelemetryPreview>
 
-  /** state of the optional Maximum pack */
-  modelPack(): Promise<ModelPack>
+  /** state of an optional pack ('maximum' when not given) */
+  modelPack(pack?: PackId): Promise<ModelPack>
   /**
    * Starts or resumes the download, returns immediately; progress via
    * `model-pack` events. Error `plusRequired` without Plus, `diskFull` when
    * `freeBytes` is too small, `offline` without network.
    */
-  downloadModelPack(): Promise<void>
+  downloadModelPack(pack?: PackId): Promise<void>
   /** stops the download and keeps the part already downloaded */
-  cancelModelPack(): Promise<ModelPack>
+  cancelModelPack(pack?: PackId): Promise<ModelPack>
   /** deletes the pack (and its compiled cache); `precision` stays as set */
-  removeModelPack(): Promise<ModelPack>
+  removeModelPack(pack?: PackId): Promise<ModelPack>
+
+  /** the local advisor: its pack, whether this computer suits it */
+  advisorStatus(): Promise<AdvisorStatus>
+  /**
+   * Comments the photo on screen, then the first of `upcoming` (the next
+   * photos in the photographer's order) ahead of time. Resolves at once with
+   * the comment kept from earlier or where it stands; the rest comes as
+   * `advice` events. Replaces what an earlier call asked for. Errors
+   * `plusRequired`, `advisorUnavailable` (the pack is not ready).
+   */
+  advise(projectId: string, photoId: string, upcoming: string[]): Promise<AdviceState>
+  /** nothing to comment any more (the advisor hidden, the loupe closed) */
+  stopAdvice(): Promise<void>
 
   /** native folder picker; null when cancelled */
   pickFolder(): Promise<string | null>
@@ -759,8 +825,10 @@ export interface CullEvents {
   'upload-done': UploadReport & { projectId: string }
   'upload-error': { projectId: string; code: string; message: string }
   'auth-changed': AuthState
-  /** every state change of the Maximum pack, at most ~4 per second while downloading */
+  /** every state change of an optional pack (its `id`), at most ~4 per second while downloading */
   'model-pack': ModelPack
+  /** where the advisor's comment on a photo stands */
+  advice: { projectId: string; photoId: string; state: AdviceState }
   /**
    * UI addition: photos changed outside an analysis (preview generated after
    * a scan, marks changed elsewhere…). The UI upserts them by id.
@@ -799,8 +867,10 @@ export type ErrorCode =
   | 'unsupported'
   /** the Maximum pack of an older version is on disk, its new files are not: kept and used by nothing until the photographer downloads the update */
   | 'updateRequired'
-  /** the feature is part of Plus (AI search, Maximum pack) */
+  /** the feature is part of Plus (AI search, Maximum pack, advisor) */
   | 'plusRequired'
+  /** the advisor's pack is not installed */
+  | 'advisorUnavailable'
   /** licence key unknown */
   | 'invalidKey'
   /** licence key bound to another computer: release it there first */
@@ -838,6 +908,9 @@ export const COMMANDS = {
   downloadModelPack: 'download_model_pack',
   cancelModelPack: 'cancel_model_pack',
   removeModelPack: 'remove_model_pack',
+  advisorStatus: 'advisor_status',
+  advise: 'advise',
+  stopAdvice: 'stop_advice',
   pickFolder: 'pick_folder',
   listProjects: 'list_projects',
   openFolder: 'open_folder',
@@ -867,7 +940,8 @@ export const COMMANDS = {
  * parameter names above, e.g. `set_marks` ← `{ projectId, photoIds, patch }`,
  * `open_folder` ← `{ path, recursive }`, `start_analysis` ←
  * `{ projectId, settings }`, `plus_offer` / `plus_checkout` ← `{ lang }`,
- * `plus_activate` ← `{ key }`. (Tauri converts camelCase argument keys
+ * `plus_activate` ← `{ key }`, the pack commands ← `{ pack }`,
+ * `advise` ← `{ projectId, photoId, upcoming }`. (Tauri converts camelCase argument keys
  * to the Rust snake_case parameters.)
  */
 export type CommandName = (typeof COMMANDS)[keyof typeof COMMANDS]

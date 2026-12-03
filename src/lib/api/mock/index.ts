@@ -52,6 +52,7 @@ import {
   shootDay,
   type MockProjectDef,
 } from './fixtures'
+import { createMockAdvisor } from './advisor'
 import { MockImages } from './images'
 import { searchRecords } from './search'
 import { mockStats, type MockRun } from './stats'
@@ -369,6 +370,21 @@ export function createMockApi(options: MockOptions = {}): CullApi {
 
   // ---- projects -------------------------------------------------------------------
   const projects = new Map<string, ProjectState>()
+
+  // ---- local advisor (`?mockAdvisor=ready|absent|downloading`, `?mockFit=good|slow|unsupported`) ----
+  const advisor = createMockAdvisor({
+    params,
+    speed,
+    emit,
+    read,
+    write,
+    plusActive: () => plusStatus().active,
+    language: () => (isLanguage(settings.language) ? settings.language : 'en'),
+    assessment: (projectId, photoId) => {
+      const ps = projects.get(projectId)
+      return ps?.analyzed.has(photoId) ? (ps.assessments.get(photoId) ?? null) : null
+    },
+  })
   /** Analyses that measured photos, for the statistics (forgotten with their project, like the engine's). */
   let runs: (MockRun & { projectId: string })[] = []
   const mockCount = Number(params.get('mockCount')) || null
@@ -939,10 +955,11 @@ export function createMockApi(options: MockOptions = {}): CullApi {
         net(80),
       ),
 
-    modelPack: () => respond(pack, 40),
-    downloadModelPack: () => respond(() => runPackDownload(), 80),
-    cancelModelPack: () =>
+    modelPack: (id) => respond(() => (id === 'advisor' ? advisor.pack() : pack()), 40),
+    downloadModelPack: (id) => respond(() => (id === 'advisor' ? advisor.download() : runPackDownload()), 80),
+    cancelModelPack: (id) =>
       respond(() => {
+        if (id === 'advisor') return advisor.cancel()
         if (packState.status === 'downloading' || packState.status === 'preparing') {
           stopPack?.()
           stopPack = null
@@ -950,13 +967,17 @@ export function createMockApi(options: MockOptions = {}): CullApi {
         }
         return pack()
       }, 60),
-    removeModelPack: () =>
+    removeModelPack: (id) =>
       respond(() => {
+        if (id === 'advisor') return advisor.remove()
         stopPack?.()
         stopPack = null
         setPack({ status: 'absent' })
         return pack()
       }, 400),
+    advisorStatus: () => respond(() => advisor.status(), 40),
+    advise: (projectId, photoId, upcoming) => respond(() => advisor.advise(projectId, photoId, upcoming), 30),
+    stopAdvice: () => respond(() => advisor.stop(), 10),
 
     pickFolder: () => respond(NEW_FOLDER.rootPath, 350),
     listProjects: async () => {
