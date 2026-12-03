@@ -34,8 +34,6 @@ const NOT_CANCELLED: u64 = 0;
 /// GPU memory kept free beyond the model's layers when fitting them: the
 /// vision encoder (0.4 GB) and the compute buffers of a 0.5 MP image.
 const GPU_MARGIN: usize = 1_536 * 1024 * 1024;
-/// llama.cpp's `GGML_LOG_LEVEL_ERROR`.
-const LOG_ERRORS: u32 = 4;
 
 struct Args {
     model: String,
@@ -164,7 +162,8 @@ fn load_model(backend: &LlamaBackend, args: &Args) -> Result<(LlamaModel, bool),
     let mut params = Box::pin(LlamaModelParams::default());
     let mut cparams = context_params(args);
     let mut margins = vec![GPU_MARGIN; llama_cpp_2::max_devices().max(1)];
-    if !args.cpu && params.as_mut().fit_params(&path, &mut cparams, &mut margins, args.n_ctx, LOG_ERRORS).is_ok() {
+    // 4: llama.cpp's GGML_LOG_LEVEL_ERROR (a C enum: signed on Windows, unsigned elsewhere).
+    if !args.cpu && params.as_mut().fit_params(&path, &mut cparams, &mut margins, args.n_ctx, 4).is_ok() {
         match LlamaModel::load_from_file(backend, &args.model, &params) {
             Ok(m) => return Ok((m, params.n_gpu_layers() != 0)),
             Err(e) => eprintln!("pelli-advisor: on the GPU: {e}; on the processor instead"),
