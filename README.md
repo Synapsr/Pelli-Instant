@@ -139,6 +139,9 @@ Sorting stays free and unlimited. **Plus** is for your most demanding shoots: **
 | macOS 12 or later, Apple Silicon (M1 or newer) | [PelliInstant-macos-arm64.dmg](https://github.com/Synapsr/Pelli-Instant/releases/latest/download/PelliInstant-macos-arm64.dmg)|
 | Windows 10 and 11 (x64) | [PelliInstant-windows-x64-setup.exe](https://github.com/Synapsr/Pelli-Instant/releases/latest/download/PelliInstant-windows-x64-setup.exe) |
 
+> [!WARNING]
+> **Known issue on Windows:** if Pelli Instant doesn't open and Windows says *MSVCP140.dll was not found* (or MSVCP140_1.dll), install Microsoft's [Visual C++ Redistributable (x64)](https://aka.ms/vc14/vc_redist.x64.exe) (click **Yes** if Windows asks for permission), then open Pelli Instant again. Reinstalling Pelli Instant doesn't fix it.
+
 The Standard models come inside the installer, so Pelli Instant works as soon as it is installed, offline included; the Maximum pack is downloaded from the app, with Plus, only if you choose it. Each download has its SHA-256 fingerprint next to it (`.sha256`), and every release built by the [release workflow](.github/workflows/release.yml) comes with a `SHA256SUMS` file and a [build attestation](https://docs.github.com/actions/security-for-github-actions/using-artifact-attestations) you can check with `gh attestation verify <file> --repo Synapsr/Pelli-Instant`.
 
 <details>

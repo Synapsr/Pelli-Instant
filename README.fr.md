@@ -139,6 +139,9 @@ Le tri reste gratuit et illimité. **Plus**, c'est pour vos séances les plus ex
 | macOS 12 ou plus récent, Apple Silicon (M1 ou plus récent) | [PelliInstant-macos-arm64.dmg](https://github.com/Synapsr/Pelli-Instant/releases/latest/download/PelliInstant-macos-arm64.dmg)|
 | Windows 10 et 11 (x64) | [PelliInstant-windows-x64-setup.exe](https://github.com/Synapsr/Pelli-Instant/releases/latest/download/PelliInstant-windows-x64-setup.exe) |
 
+> [!WARNING]
+> **Problème connu sous Windows :** si Pelli Instant ne s'ouvre pas et que Windows signale que MSVCP140.dll (ou MSVCP140_1.dll) est introuvable, installez le [Visual C++ Redistributable (x64)](https://aka.ms/vc14/vc_redist.x64.exe) de Microsoft (cliquez sur **Oui** si Windows demande l'autorisation), puis rouvrez Pelli Instant. Le réinstaller ne règle pas le problème.
+
 Les modèles Standard sont livrés dans l'installeur : Pelli Instant fonctionne dès qu'il est installé, hors ligne compris ; ceux de la précision Maximale se téléchargent depuis l'app, avec Plus, seulement si vous la choisissez. Chaque téléchargement est accompagné de son empreinte SHA-256 (`.sha256`), et chaque version produite par le [workflow de publication](.github/workflows/release.yml) fournit un fichier `SHA256SUMS` et une [attestation de build](https://docs.github.com/actions/security-for-github-actions/using-artifact-attestations) vérifiable avec `gh attestation verify <fichier> --repo Synapsr/Pelli-Instant`.
 
 <details>
