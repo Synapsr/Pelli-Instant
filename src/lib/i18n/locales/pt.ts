@@ -351,7 +351,7 @@ export const pt: Catalogue<typeof fr> = {
       gallery: { one: 'Enviar a foto selecionada para a Pelli', other: 'Enviar as {count} selecionadas para a Pelli' },
     },
     xmp: {
-      noRaw: 'Nenhum RAW nesta pasta: o Lightroom lê as classificações dos JPEG no próprio arquivo. Use a lista de nomes de arquivo para encontrar a seleção.',
+      noRaw: 'Nenhum RAW nesta pasta: o Lightroom lê as classificações dos JPEG no próprio arquivo. Copie a seleção para uma pasta, envie-a para a Pelli ou separe as fotos rejeitadas.',
     },
     xmpMap: {
       title: 'O que é gravado nos XMP para cada decisão',
@@ -525,20 +525,6 @@ export const pt: Catalogue<typeof fr> = {
       telemetry: 'Compartilhar estatísticas de uso',
       telemetryHint: 'O número de fotos analisadas, a duração e a versão do app nos ajudam a melhorar o Pelli Instant.',
       never: 'Nunca enviado: nenhuma foto, nenhum nome de arquivo, nenhum caminho.',
-      what: 'O que é enviado?',
-      events: {
-        onboarding_completed: 'Fim da primeira abertura',
-        app_opened: 'App aberto, no máximo uma vez por dia',
-        analysis_completed: 'Fim de uma análise: número de fotos (RAW, JPEG), duração, precisão, fotos por decisão, sequências',
-        export_completed: 'Fim de uma exportação: número de fotos e saídas escolhidas',
-        plus_activated: 'Ativação do Plus: compra, chave ou conta',
-        telemetry_disabled: 'Telemetria desativada, o último envio',
-      },
-      common: 'Cada envio também inclui um identificador aleatório, a versão do app, o sistema, a arquitetura e o idioma.',
-      linked: 'Anônimas na versão gratuita. Com o Plus, ficam associadas à sua licença ou à sua conta Pelli.',
-      installId: 'Identificador da instalação',
-      noInstallId: 'Nenhum, a telemetria está desativada',
-      example: 'Exemplo de envio',
       offNote: 'Desativar envia um último aviso anônimo e depois mais nada: o identificador é apagado.',
     },
     about: {

@@ -351,7 +351,7 @@ export const en: Catalogue<typeof fr> = {
       gallery: { one: 'Send the selected photo to Pelli', other: 'Send the {count} selected to Pelli' },
     },
     xmp: {
-      noRaw: 'No RAW in this folder: Lightroom reads a JPEG’s ratings inside the file itself. Use the file name list to find the selection.',
+      noRaw: 'No RAW in this folder: Lightroom reads a JPEG’s ratings inside the file itself. Copy the selection to a folder, send it to Pelli or put the rejects aside.',
     },
     xmpMap: {
       title: 'Written in the XMP for each decision',
@@ -525,20 +525,6 @@ export const en: Catalogue<typeof fr> = {
       telemetry: 'Share usage statistics',
       telemetryHint: 'How many photos you sort, how long it takes and the app version help us improve Pelli Instant.',
       never: 'Never sent: no photo, no file name, no path.',
-      what: 'What is sent?',
-      events: {
-        onboarding_completed: 'End of the first launch',
-        app_opened: 'App opened, at most once a day',
-        analysis_completed: 'End of a sort: number of photos (RAW, JPEG), duration, precision, photos per decision, bursts',
-        export_completed: 'End of an export: number of photos and the outputs chosen',
-        plus_activated: 'Plus activated: purchase, key or account',
-        telemetry_disabled: 'Telemetry turned off, the last message',
-      },
-      common: 'Each message also carries a random id, the app version, the system, the architecture and the language.',
-      linked: 'Anonymous in the free version. With Plus, they are linked to your licence or your Pelli account.',
-      installId: 'Install id',
-      noInstallId: 'None, telemetry is off',
-      example: 'Example message',
       offNote: 'Turning it off sends one last anonymous notice, then nothing: the id is deleted.',
     },
     about: {

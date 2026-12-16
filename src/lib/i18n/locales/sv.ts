@@ -351,7 +351,7 @@ export const sv: Catalogue<typeof fr> = {
       gallery: { one: 'Skicka den valda bilden till Pelli', other: 'Skicka de {count} valda till Pelli' },
     },
     xmp: {
-      noRaw: 'Inga RAW-filer i den här mappen: Lightroom läser betygen för JPEG-filer i själva filen. Använd listan med filnamn för att hitta urvalet.',
+      noRaw: 'Inga RAW-filer i den här mappen: Lightroom läser betygen för JPEG-filer i själva filen. Kopiera urvalet till en mapp, skicka det till Pelli eller lägg undan de avvisade bilderna.',
     },
     xmpMap: {
       title: 'Det som skrivs i XMP för varje beslut',
@@ -525,20 +525,6 @@ export const sv: Catalogue<typeof fr> = {
       telemetry: 'Dela användningsstatistik',
       telemetryHint: 'Antalet sorterade bilder, hur lång tid det tar och appversionen hjälper oss att förbättra Pelli Instant.',
       never: 'Skickas aldrig: inga bilder, inga filnamn, inga sökvägar.',
-      what: 'Vad skickas?',
-      events: {
-        onboarding_completed: 'Slutet av första starten',
-        app_opened: 'Appen öppnad, högst en gång om dagen',
-        analysis_completed: 'Slutet av en sortering: antal bilder (RAW, JPEG), tid, precision, bilder per beslut, bildserier',
-        export_completed: 'Slutet av en export: antal bilder och valda utdata',
-        plus_activated: 'Plus aktiverat: köp, nyckel eller konto',
-        telemetry_disabled: 'Telemetrin avstängd, det sista meddelandet',
-      },
-      common: 'Varje meddelande innehåller också ett slumpmässigt id, appversionen, systemet, arkitekturen och språket.',
-      linked: 'Anonym i gratisversionen. Med Plus kopplas den till din licens eller ditt Pelli-konto.',
-      installId: 'Installations-id',
-      noInstallId: 'Inget, telemetrin är avstängd',
-      example: 'Exempelmeddelande',
       offNote: 'När du stänger av skickas ett sista anonymt meddelande, sedan ingenting: id:t raderas.',
     },
     about: {

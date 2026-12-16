@@ -351,7 +351,7 @@ export const de: Catalogue<typeof fr> = {
       gallery: { one: 'Das ausgewählte Foto an Pelli senden', other: 'Die {count} ausgewählten an Pelli senden' },
     },
     xmp: {
-      noRaw: 'Keine RAW-Dateien in diesem Ordner: Lightroom liest die Bewertungen eines JPEG in der Datei selbst. Nutzen Sie die Dateinamenliste, um die Auswahl wiederzufinden.',
+      noRaw: 'Keine RAW-Dateien in diesem Ordner: Lightroom liest die Bewertungen eines JPEG in der Datei selbst. Sie können die Auswahl in einen Ordner kopieren, an Pelli senden oder die abgelehnten Fotos beiseitelegen.',
     },
     xmpMap: {
       title: 'Was je Entscheidung in die XMP geschrieben wird',
@@ -525,20 +525,6 @@ export const de: Catalogue<typeof fr> = {
       telemetry: 'Nutzungsstatistiken teilen',
       telemetryHint: 'Die Zahl sortierter Fotos, die Dauer und die App-Version helfen uns, Pelli Instant zu verbessern.',
       never: 'Nie gesendet: kein Foto, kein Dateiname, kein Pfad.',
-      what: 'Was wird gesendet?',
-      events: {
-        onboarding_completed: 'Ende des ersten Starts',
-        app_opened: 'App geöffnet, höchstens einmal pro Tag',
-        analysis_completed: 'Ende einer Sortierung: Zahl der Fotos (RAW, JPEG), Dauer, Präzision, Fotos pro Entscheidung, Serien',
-        export_completed: 'Ende eines Exports: Zahl der Fotos und gewählte Ausgaben',
-        plus_activated: 'Plus aktiviert: Kauf, Schlüssel oder Konto',
-        telemetry_disabled: 'Telemetrie deaktiviert, die letzte Meldung',
-      },
-      common: 'Jede Meldung enthält außerdem eine zufällige Kennung, die App-Version, das System, die Architektur und die Sprache.',
-      linked: 'In der kostenlosen Version anonym. Mit Plus sind sie Ihrer Lizenz oder Ihrem Pelli-Konto zugeordnet.',
-      installId: 'Installationskennung',
-      noInstallId: 'Keine, die Telemetrie ist aus',
-      example: 'Beispielmeldung',
       offNote: 'Beim Ausschalten wird eine letzte anonyme Meldung gesendet, danach nichts mehr: Die Kennung wird gelöscht.',
     },
     about: {

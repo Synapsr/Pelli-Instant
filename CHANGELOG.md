@@ -5,6 +5,22 @@ becomes the text of its GitHub release and the `notes` of `latest.json`: the
 in-app announcement of a new version shows its first points, in English, or
 in French from the `Français` block.
 
+## 1.1.3 — 2026-12-16
+
+- **On Windows, Pelli Instant now opens on computers without Microsoft's Visual C++ runtime.** It installed, then didn't start, with *MSVCP140.dll was not found* (or MSVCP140_1.dll): the runtime is now installed with the app. If the previous version didn't open, download this one and install it over it.
+- On Mac, the window buttons (close, minimise, zoom) are in line with the logo and the other controls of the top bar.
+- *Settings → Privacy* is simpler: what never leaves your computer, and the usage statistics switch. The list of what is sent stays in the README.
+- In a folder with no RAW files, the export now points to what is available: copy the selection to a folder, send it to Pelli or put the rejects aside.
+
+<details><summary>Français</summary>
+
+- **Sur Windows, Pelli Instant s'ouvre maintenant sur les ordinateurs sans le runtime Visual C++ de Microsoft.** Il s'installait, puis ne démarrait pas, avec *MSVCP140.dll est introuvable* (ou MSVCP140_1.dll) : le runtime est maintenant installé avec l'app. Si la version précédente ne s'ouvrait pas, téléchargez celle-ci et installez-la par-dessus.
+- Sur Mac, les boutons de la fenêtre (fermer, réduire, agrandir) sont alignés sur le logo et les autres commandes de la barre du haut.
+- *Réglages → Confidentialité* est plus simple : ce qui ne quitte jamais votre ordinateur, et l'interrupteur des statistiques d'utilisation. La liste de ce qui est envoyé reste dans le README.
+- Dans un dossier sans RAW, l'export indique maintenant ce qui est disponible : copier la sélection dans un dossier, l'envoyer vers Pelli ou ranger les rejets à part.
+
+</details>
+
 ## 1.1.2 — 2026-12-03
 
 - In the review, the ← → arrows keep going through the photos after a click on a tab (Selected, To review, Rejected, All): they no longer switch tabs until you click in the photos.
