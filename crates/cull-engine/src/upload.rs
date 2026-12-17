@@ -380,6 +380,9 @@ fn scene_folder_name(lang: &str, index: usize, start_ms: Option<i64>, multi_day:
             "Utan datum",
             ["jan", "feb", "mars", "apr", "maj", "juni", "juli", "aug", "sep", "okt", "nov", "dec"],
         ),
+        "zh" => {
+            ("环节", "无日期", ["1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"])
+        }
         _ => {
             ("Moment", "Undated", ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"])
         }
@@ -395,6 +398,7 @@ fn scene_folder_name(lang: &str, index: usize, start_ms: Option<i64>, multi_day:
     let month = months[(month as usize).clamp(1, 12) - 1];
     let date = match lang {
         "de" => format!("{day}. {month}"),
+        "zh" => format!("{month}{day}日"),
         "fr" | "es" | "it" | "pt" | "nl" | "pl" | "sv" => format!("{day} {month}"),
         _ => format!("{month} {day}"),
     };
@@ -715,6 +719,9 @@ mod tests {
         assert_eq!(scene_folder_name("pl", 1, Some(june), true), "Moment 1 · 14 cze 14:05");
         assert_eq!(scene_folder_name("pl", 1, None, true), "Bez daty");
         assert_eq!(scene_folder_name("sv", 1, Some(june), true), "Ögonblick 1 · 14 juni 14:05");
+        assert_eq!(scene_folder_name("zh", 2, Some(t), false), "环节 2 · 14:05");
+        assert_eq!(scene_folder_name("zh", 4, None, false), "无日期");
+        assert_eq!(scene_folder_name("zh", 1, Some(june), true), "环节 1 · 6月14日 14:05");
         assert_eq!(scene_folder_name("pt", 2, None, false), "Sem data");
         // Another language: English, never French.
         assert_eq!(scene_folder_name("ja", 2, Some(t), false), "Moment 2 · 14:05");

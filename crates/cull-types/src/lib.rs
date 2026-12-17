@@ -607,10 +607,11 @@ pub enum LabelLanguage {
     Nl,
     Pl,
     Sv,
+    Zh,
 }
 
 impl LabelLanguage {
-    pub const ALL: [LabelLanguage; 9] = [
+    pub const ALL: [LabelLanguage; 10] = [
         LabelLanguage::En,
         LabelLanguage::Fr,
         LabelLanguage::Es,
@@ -620,6 +621,7 @@ impl LabelLanguage {
         LabelLanguage::Nl,
         LabelLanguage::Pl,
         LabelLanguage::Sv,
+        LabelLanguage::Zh,
     ];
 
     /// From an app language code (`fr`, `pt`…).
@@ -638,6 +640,7 @@ impl LabelLanguage {
             LabelLanguage::Nl => "nl",
             LabelLanguage::Pl => "pl",
             LabelLanguage::Sv => "sv",
+            LabelLanguage::Zh => "zh",
         }
     }
 
@@ -656,6 +659,7 @@ impl LabelLanguage {
             LabelLanguage::Nl => ["Rood", "Geel", "Groen", "Blauw", "Paars"],
             LabelLanguage::Pl => ["Czerwony", "Żółty", "Zielony", "Niebieski", "Fioletowy"],
             LabelLanguage::Sv => ["Röd", "Gul", "Grön", "Blå", "Lila"],
+            LabelLanguage::Zh => ["红色", "黄色", "绿色", "蓝色", "紫色"],
         }
     }
 }

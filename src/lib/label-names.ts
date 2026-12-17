@@ -20,6 +20,7 @@ export const LABEL_NAMES: Record<Language, Record<Color, string>> = {
   nl: { red: 'Rood', yellow: 'Geel', green: 'Groen', blue: 'Blauw', purple: 'Paars' },
   pl: { red: 'Czerwony', yellow: 'Żółty', green: 'Zielony', blue: 'Niebieski', purple: 'Fioletowy' },
   sv: { red: 'Röd', yellow: 'Gul', green: 'Grön', blue: 'Blå', purple: 'Lila' },
+  zh: { red: '红色', yellow: '黄色', green: '绿色', blue: '蓝色', purple: '紫色' },
 }
 
 /** "Rouge, Jaune, Vert…": enough names to recognise the set. */

@@ -15,8 +15,8 @@
 }
 
 @theme {
-  --font-sans: 'Cabinet Grotesk', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --font-mono: ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, monospace;
+  --font-sans: 'Cabinet Grotesk', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'Microsoft YaHei UI', 'PingFang SC', 'Noto Sans SC', sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, 'Microsoft YaHei UI', 'PingFang SC', 'Noto Sans SC', monospace;
   --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
 
   --animate-shimmer: shimmer 1.6s ease-in-out infinite;

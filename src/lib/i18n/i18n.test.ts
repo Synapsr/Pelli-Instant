@@ -30,7 +30,7 @@ describe('i18n', () => {
   })
 
   it('is a real translation, not a copy of English', () => {
-    for (const language of ['es', 'de', 'it', 'pt', 'nl', 'pl', 'sv'] as const) {
+    for (const language of ['es', 'de', 'it', 'pt', 'nl', 'pl', 'sv', 'zh'] as const) {
       expect(translate(language, 'review.tabs.selected')).not.toBe(translate('en', 'review.tabs.selected'))
       expect(translate(language, 'plus.headline')).not.toBe(translate('en', 'plus.headline'))
     }
@@ -59,6 +59,9 @@ describe('i18n', () => {
     expect(detectLanguage(['pl-PL', 'en-US'])).toBe('pl')
     expect(detectLanguage(['pt-BR'])).toBe('pt')
     expect(detectLanguage(['ja-JP', 'sv-SE'])).toBe('sv')
+    expect(detectLanguage(['zh-CN', 'en-US'])).toBe('zh')
+    expect(detectLanguage(['zh-Hans'])).toBe('zh')
+    expect(detectLanguage(['zh'])).toBe('zh')
     expect(detectLanguage(['ja-JP'])).toBe('en')
     expect(detectLanguage([])).toBe('en')
   })
