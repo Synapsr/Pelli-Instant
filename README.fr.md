@@ -1,6 +1,6 @@
 <div align="center">
 
-<a href="https://pelli.io"><img src="src-tauri/icons/128x128@2x.png" width="96" height="96" alt="Icône de l'app Pelli Instant" /></a>
+<a href="https://instant.pelli.io/fr"><img src="src-tauri/icons/128x128@2x.png" width="96" height="96" alt="Icône de l'app Pelli Instant" /></a>
 
 # Pelli Instant
 
@@ -17,7 +17,7 @@ Déposez une séance : les photos floues, les yeux fermés et les doublons sont 
 [![Fait avec Tauri 2](https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri&logoColor=white)](https://tauri.app)
 [![Contributions bienvenues](https://img.shields.io/badge/PR-bienvenues-brightgreen)](docs/contributing.md)
 
-[**Site web**](https://pelli.io) · [**Télécharger**](https://github.com/Synapsr/Pelli-Instant/releases) · [**Documentation**](docs/) · [**Contribuer**](docs/contributing.md) · [English](README.md)
+[**Site web**](https://instant.pelli.io/fr) · [**Télécharger**](https://github.com/Synapsr/Pelli-Instant/releases) · [**Documentation**](docs/) · [**Contribuer**](docs/contributing.md) · [English](README.md)
 
 </div>
 
@@ -34,9 +34,9 @@ Pelli Instant trie vos séances photo à votre place. Déposez un dossier de RAW
 - **100 % local.** Les modèles d'IA tournent sur votre ordinateur avec ONNX Runtime, sur le processeur des Mac Apple Silicon (le plus rapide pour eux) et accélérés par DirectML sous Windows. Le tri n'envoie jamais vos photos nulle part et marche hors ligne : elles ne quittent votre ordinateur que si vous les envoyez vous-même dans une galerie Pelli.
 - **Rapide.** Des dizaines de photos par seconde : un bêta-testeur a trié 854 photos en 10 secondes environ.
 
-Pelli Instant est développé par l'équipe de [Pelli](https://pelli.io), la plateforme où les photographes livrent et vendent leur travail. L'app est open source, sous licence MIT. [Pelli Instant Plus](#pelli-instant-plus), facultatif et payé une seule fois, ajoute la précision maximale, la recherche IA et des statistiques détaillées.
+Pelli Instant est développé par l'équipe de [Pelli](https://pelli.io), la plateforme où les photographes livrent et vendent leur travail. L'app est open source, sous licence MIT. [Pelli Instant Plus](#pelli-instant-plus), facultatif et payé une seule fois (25 € en Europe, 25 $ ailleurs), ajoute la précision maximale, la recherche IA et des statistiques détaillées.
 
-Vous cherchez une alternative open source à Aftershoot, Narrative Select ou FilterPixel, qui garde vos photos sur votre ordinateur ? C'est exactement ce que fait Pelli Instant.
+Vous cherchez une alternative open source à Aftershoot, Narrative Select ou FilterPixel, qui garde vos photos sur votre ordinateur ? C'est exactement ce que fait Pelli Instant. Voyez [comment il se compare aux autres logiciels de tri](https://instant.pelli.io/fr/logiciel-tri-photo-gratuit) : ce que chacun donne gratuitement, les prix, et lequel convient à quel besoin.
 
 ## Comment ça marche
 

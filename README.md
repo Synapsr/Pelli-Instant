@@ -1,6 +1,6 @@
 <div align="center">
 
-<a href="https://pelli.io"><img src="src-tauri/icons/128x128@2x.png" width="96" height="96" alt="Pelli Instant app icon" /></a>
+<a href="https://instant.pelli.io"><img src="src-tauri/icons/128x128@2x.png" width="96" height="96" alt="Pelli Instant app icon" /></a>
 
 # Pelli Instant
 
@@ -17,7 +17,7 @@ Drop a shoot: blurry shots, closed eyes and duplicates are set aside, the best p
 [![Built with Tauri 2](https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri&logoColor=white)](https://tauri.app)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen)](docs/contributing.md)
 
-[**Website**](https://pelli.io) · [**Download**](https://github.com/Synapsr/Pelli-Instant/releases) · [**Docs**](docs/) · [**Contributing**](docs/contributing.md) · [Français](README.fr.md)
+[**Website**](https://instant.pelli.io) · [**Download**](https://github.com/Synapsr/Pelli-Instant/releases) · [**Docs**](docs/) · [**Contributing**](docs/contributing.md) · [Français](README.fr.md)
 
 </div>
 
@@ -34,9 +34,9 @@ Pelli Instant sorts a photo shoot for you. Drop a folder of RAW or JPEG files: i
 - **100 % local.** The AI models run on your computer with ONNX Runtime, on the processor of Apple Silicon Macs (the fastest there) and accelerated by DirectML on Windows. Sorting never sends your photos anywhere and works offline: they leave your computer only if you send them to a Pelli gallery yourself.
 - **Fast.** Dozens of photos a second: a beta tester sorted 854 photos in about 10 seconds.
 
-Pelli Instant is made by the team behind [Pelli](https://pelli.io), the platform where photographers deliver and sell their work. The app is open source under the MIT licence. An optional, one-time [Pelli Instant Plus](#pelli-instant-plus) adds maximum precision, AI search and detailed statistics.
+Pelli Instant is made by the team behind [Pelli](https://pelli.io), the platform where photographers deliver and sell their work. The app is open source under the MIT licence. An optional [Pelli Instant Plus](#pelli-instant-plus), paid once (25 € in Europe, $25 elsewhere), adds maximum precision, AI search and detailed statistics.
 
-Looking for an open-source alternative to Aftershoot, Narrative Select or FilterPixel, one that keeps your photos on your computer? That's what Pelli Instant is for.
+Looking for an open-source alternative to Aftershoot, Narrative Select or FilterPixel, one that keeps your photos on your computer? That's what Pelli Instant is for. See [how it compares with other culling software](https://instant.pelli.io/free-photo-culling-software): what each one gives for free, prices, and which suits which need.
 
 ## How it works
 
