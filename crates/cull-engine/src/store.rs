@@ -216,6 +216,9 @@ impl Store {
         conn.pragma_update(None, "journal_mode", "WAL")?;
         conn.pragma_update(None, "synchronous", "NORMAL")?;
         conn.pragma_update(None, "foreign_keys", "ON")?;
+        // The desktop app, the CLI and the MCP server can share one library:
+        // wait for a writer instead of failing with SQLITE_BUSY at once.
+        conn.pragma_update(None, "busy_timeout", 5000)?;
         conn.execute_batch(SCHEMA)?;
         conn.execute(
             "INSERT OR IGNORE INTO kv(key, value) VALUES ('schema_version', ?1)",
