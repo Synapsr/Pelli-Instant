@@ -43,7 +43,7 @@ What the app does with them (the `code` of command errors and `upload-error` eve
 
 ## Pelli Instant Plus
 
-Plus is sold once per computer: 25 € in Europe, $25 elsewhere, paid on Pelli's Stripe. A Pelli account on a Pro or Ultra plan (lifetime deals and running Pro/Ultra trials included) gets it by signing in (`account.plus`). Pelli keeps no name, e-mail or country for a licence: its row holds the key, a hash of the device, the Stripe session id and the status; Stripe handles the payment and its receipt.
+Plus is sold once per computer: 25 € in Europe, $25 elsewhere, paid on Pelli's Stripe. A Pelli account on a Pro or Ultra plan (lifetime deals included, never during a trial) gets it by signing in (`account.plus`). Pelli keeps no name, e-mail or country for a licence: its row holds the key, a hash of the device, the Stripe session id and the status; Stripe handles the payment and its receipt.
 
 ### The licence
 
@@ -262,7 +262,7 @@ Poll every `interval` seconds until a final status, for at most `expiresIn` seco
 ```
 
 - `plan`: `free` | `lite` | `pro` | `ultra` (the app reads any other value as `free`). `planLabel`: localised (“Gratuit”, “Pro”, “Essai Ultra”, “Ultra à vie”, …). `avatarUrl` may be `null`.
-- `plus`: the plan includes Pelli Instant Plus (Pro or Ultra, lifetime deals and running Pro/Ultra trials included).
+- `plus`: the plan includes Pelli Instant Plus (Pro or Ultra, lifetime deals included, never during a trial).
 - `trialEndsAt`: end of the running Pelli trial (unix ms), `null` without trial; `trialAvailable`: the account can still start one; `lifetime`: lifetime deal.
 - `entitlements.sendToGallery`: `false` when the account is behind the Pelli paywall (no plan, no running trial). The quota fields stay for 0.1 apps: sorting is unlimited for everyone (`monthlyQuota: null`), and the 0.1 routes `usage/reserve` and `usage/release` always grant (`unlimited: true`). 0.2 never calls them.
 

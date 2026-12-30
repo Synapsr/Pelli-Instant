@@ -255,6 +255,7 @@ function OfferView() {
           </button>
         </div>
         <p className="mt-2 text-pretty text-[12px] leading-snug text-default-500">{t('plus.priceNote')}</p>
+        <p className="mt-2 w-fit rounded-full border border-white/[0.14] bg-white/[0.05] px-2.5 py-0.5 text-[11px] font-medium text-default-600">{t('plus.finalSale')}</p>
         <Button radius="full" className="btn-brand mt-4 h-12 w-full text-[15px] font-semibold" isLoading={busy} onPress={() => void checkout()} endContent={busy ? undefined : <ArrowRight className="size-4" />}>
           {t('plus.cta')}
         </Button>
@@ -539,7 +540,7 @@ function ErrorView() {
         <Header title={t(error === 'expired' ? 'plus.errors.expiredTitle' : 'plus.errors.title')} body={t(`plus.errors.${error}`, { plan })} />
       </div>
       <div className="mt-6 flex flex-wrap justify-center gap-2">
-        {error === 'notIncluded' ? (
+        {error === 'notIncluded' || error === 'notIncludedTrial' ? (
           <>
             <Button radius="full" className="btn-brand h-11 px-6 font-semibold" onPress={() => setView('offer')}>
               {t('plus.back')}

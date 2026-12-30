@@ -104,6 +104,14 @@ describe('Plus store', () => {
     await usePlusStore.getState().pollSignIn()
     expect(usePlusStore.getState()).toMatchObject({ view: 'error', error: 'notIncluded' })
 
+    // An Ultra trial doesn't include it either, and says why.
+    setup('mockPlus=none&mockPlan=trial&mockAuth=signedOut')
+    usePlusStore.getState().openDialog('pill')
+    await usePlusStore.getState().signIn()
+    await usePlusStore.getState().pollSignIn()
+    await usePlusStore.getState().pollSignIn()
+    expect(usePlusStore.getState()).toMatchObject({ view: 'error', error: 'notIncludedTrial', status: NO_PLUS })
+
     setup('mockPlus=none&mockPlan=pro&mockAuth=signedOut')
     usePlusStore.getState().openDialog('pill')
     await usePlusStore.getState().signIn()

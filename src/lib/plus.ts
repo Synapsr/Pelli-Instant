@@ -91,9 +91,9 @@ export function plusPriceLabel(offer: PlusOffer | null, language: Language, loca
 export type PlusView = 'offer' | 'key' | 'waiting' | 'success' | 'error' | 'account'
 
 /** Error codes the Plus dialog explains in its own words. */
-export type PlusErrorCode = 'invalidKey' | 'otherDevice' | 'revoked' | 'offline' | 'expired' | 'notIncluded' | 'internal'
+export type PlusErrorCode = 'invalidKey' | 'otherDevice' | 'revoked' | 'offline' | 'expired' | 'notIncluded' | 'notIncludedTrial' | 'internal'
 
-const KNOWN: PlusErrorCode[] = ['invalidKey', 'otherDevice', 'revoked', 'offline', 'expired', 'notIncluded']
+const KNOWN: PlusErrorCode[] = ['invalidKey', 'otherDevice', 'revoked', 'offline', 'expired', 'notIncluded', 'notIncludedTrial']
 
 /** Any engine code, as one the dialog knows (the rest reads "something went wrong"). */
 export function plusErrorCode(code: string | null | undefined): PlusErrorCode {

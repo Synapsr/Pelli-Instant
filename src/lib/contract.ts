@@ -374,7 +374,7 @@ export interface Entitlements {
 
 /**
  * A Pelli account, optional: signing in is only a second way to get Plus
- * (Pro and Ultra plans include it, lifetime and trials too).
+ * (Pro and Ultra plans include it, lifetime too, but not during a trial).
  */
 export interface Account {
   name: string
@@ -389,7 +389,7 @@ export interface Account {
   /** the account can start a Pelli trial now (absent from older Pelli versions) */
   trialAvailable?: boolean
   lifetime: boolean
-  /** the plan includes Pelli Instant Plus (Pro or Ultra, lifetime and trials included) */
+  /** the plan includes Pelli Instant Plus (Pro or Ultra, lifetime included, never during a trial) */
   plus: boolean
   entitlements?: Entitlements
 }

@@ -65,13 +65,13 @@ const TRIAL_DAYS = 15
 /** A checkout nobody paid expires (Stripe: 24 h; shorter here). */
 const CHECKOUT_TTL_MS = 60 * 60 * 1000
 
-/** Plans as Pelli resolves them; Pro and Ultra (trials and lifetime included) include Plus. */
+/** Plans as Pelli resolves them; Pro and Ultra (lifetime included, never a trial) include Plus. */
 const PLANS = {
   free: { plan: 'free', label: { fr: 'Gratuit', en: 'Free' }, plus: false, sendToGallery: false },
   lite: { plan: 'lite', label: { fr: 'Lite', en: 'Lite' }, plus: false, sendToGallery: true },
   pro: { plan: 'pro', label: { fr: 'Pro', en: 'Pro' }, plus: true, sendToGallery: true },
   ultra: { plan: 'ultra', label: { fr: 'Ultra', en: 'Ultra' }, plus: true, sendToGallery: true },
-  trial: { plan: 'ultra', label: { fr: 'Essai Ultra', en: 'Ultra trial' }, plus: true, sendToGallery: true, trial: true },
+  trial: { plan: 'ultra', label: { fr: 'Essai Ultra', en: 'Ultra trial' }, plus: false, sendToGallery: true, trial: true },
 }
 const DEFAULT_PLAN = PLANS[process.env.FAKE_PELLI_PLAN] ? process.env.FAKE_PELLI_PLAN : 'pro'
 

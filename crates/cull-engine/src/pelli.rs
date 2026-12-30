@@ -225,8 +225,7 @@ pub struct Account {
     pub lifetime: bool,
     pub entitlements: Entitlements,
     /// The plan includes Pelli Instant Plus: Pro or Ultra, lifetime deals
-    /// and running Pro/Ultra trials included. Absent from an account cached
-    /// by 0.1.
+    /// included, never during a trial. Absent from an account cached by 0.1.
     #[serde(default)]
     pub plus: bool,
 }
