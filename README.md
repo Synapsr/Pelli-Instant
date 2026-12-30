@@ -118,7 +118,6 @@ Sorting stays free and unlimited. **Plus** is for your most demanding shoots: **
 | **No Pelli promotion** | The free version shows two small Pelli cards, on the home screen and at the end of an export, and, on the way to the review of each completed sort, a light dialog inviting you to follow Pelli on Instagram or star the project on GitHub (closing it goes straight on to the review). Plus removes them. |
 
 - **One key per computer, transferable.** Payment goes through Stripe in your browser, and the app activates by itself. Your key (`XXXX-XXXX-XXXX-XXXX`) is shown in the app and on the confirmation page: to move Plus to another computer, *Release this licence* in *Settings → Pelli Instant Plus*, then enter the key on the other one. Reinstalling on the same computer just needs the key again.
-- **Final sale.** Plus is activated as soon as you pay, so it can't be refunded ([terms of sale](https://pelli.io/cgv)). The free version has no limit: check first that the app suits you and your computer.
 - **Private.** Pelli keeps no name, no e-mail and no country for Plus: only the key, a hash of your computer's id and the payment's reference. Stripe handles the payment and sends the receipt, as for every Pelli payment. Once activated, Plus works offline.
 - **Already on Pelli Pro or Ultra?** Plus is included (lifetime deals too, but not during a trial): sign in with your Pelli account in *Settings → Pelli Instant Plus*.
 

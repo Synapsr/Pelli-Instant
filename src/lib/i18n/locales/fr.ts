@@ -598,7 +598,6 @@ export const fr = {
     },
     cta: 'Passer à Plus',
     priceNote: 'Une fois, par ordinateur. Sans abonnement, mises à jour incluses.',
-    finalSale: 'Achat définitif, non remboursable',
     haveKey: 'J’ai déjà une clé',
     secure: 'Paiement sécurisé par Stripe. Pelli ne conserve ni nom ni e-mail.',
     included: 'Déjà chez Pelli en Pro ou Ultra ? Plus est inclus.',

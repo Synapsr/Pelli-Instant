@@ -600,7 +600,6 @@ export const sv: Catalogue<typeof fr> = {
     },
     cta: 'Uppgradera till Plus',
     priceNote: 'En gång, per dator. Ingen prenumeration, uppdateringar ingår.',
-    finalSale: 'Slutgiltigt köp, ingen återbetalning',
     haveKey: 'Jag har redan en nyckel',
     secure: 'Säker betalning via Stripe. Pelli sparar varken namn eller e-post.',
     included: 'Har du redan Pelli Pro eller Ultra? Plus ingår.',

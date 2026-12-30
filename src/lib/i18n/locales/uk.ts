@@ -628,7 +628,6 @@ export const uk: Catalogue<typeof fr> = {
     },
     cta: 'Перейти на Plus',
     priceNote: 'Один раз на комп’ютер. Без підписки, з оновленнями.',
-    finalSale: 'Остаточна покупка, без повернення коштів',
     haveKey: 'Я вже маю ключ',
     secure: 'Безпечна оплата через Stripe. Pelli не зберігає ні імені, ні електронної адреси.',
     included: 'Уже маєте Pelli Pro або Ultra? Plus входить до тарифу.',

@@ -628,7 +628,6 @@ export const tr: Catalogue<typeof fr> = {
     },
     cta: 'Plus’a geç',
     priceNote: 'Bilgisayar başına bir kez. Abonelik yok, güncellemeler dahil.',
-    finalSale: 'Kesin satış, iade yapılmaz',
     haveKey: 'Zaten bir anahtarım var',
     secure: 'Stripe ile güvenli ödeme. Pelli ne ad ne de e-posta saklar.',
     included: 'Zaten Pelli Pro ya da Ultra mı kullanıyorsunuz? Plus dahildir.',

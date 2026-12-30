@@ -628,7 +628,6 @@ export const ja: Catalogue<typeof fr> = {
     },
     cta: 'Plusにアップグレード',
     priceNote: '1台につき1回のお支払い。定期購入ではなく、アップデートも含まれます。',
-    finalSale: '購入確定後の返金不可',
     haveKey: 'キーを持っています',
     secure: 'Stripeによる安全なお支払い。Pelliは名前もメールアドレスも保存しません。',
     included: 'Pelli ProまたはUltraをご利用中ですか？Plusが含まれています。',

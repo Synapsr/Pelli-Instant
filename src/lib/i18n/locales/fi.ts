@@ -628,7 +628,6 @@ export const fi: Catalogue<typeof fr> = {
     },
     cta: 'Päivitä Plussaan',
     priceNote: 'Kerran tietokonetta kohti. Ei tilausta, päivitykset sisältyvät.',
-    finalSale: 'Lopullinen osto, ei hyvitystä',
     haveKey: 'Minulla on jo avain',
     secure: 'Turvallinen maksu Stripen kautta. Pelli ei säilytä nimeä eikä sähköpostiosoitetta.',
     included: 'Onko sinulla jo Pelli Pro tai Ultra? Plus sisältyy siihen.',

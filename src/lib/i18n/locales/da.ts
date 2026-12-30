@@ -628,7 +628,6 @@ export const da: Catalogue<typeof fr> = {
     },
     cta: 'Opgrader til Plus',
     priceNote: 'Én gang pr. computer. Uden abonnement, opdateringer inkluderet.',
-    finalSale: 'Endeligt køb, ingen refusion',
     haveKey: 'Jeg har allerede en nøgle',
     secure: 'Sikker betaling med Stripe. Pelli gemmer hverken navn eller e-mail.',
     included: 'Har du allerede Pelli Pro eller Ultra? Så er Plus inkluderet.',

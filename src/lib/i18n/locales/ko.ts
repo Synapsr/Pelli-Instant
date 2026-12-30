@@ -628,7 +628,6 @@ export const ko: Catalogue<typeof fr> = {
     },
     cta: 'Plus로 업그레이드',
     priceNote: '컴퓨터당 한 번만 결제합니다. 구독이 아니며 업데이트가 포함됩니다.',
-    finalSale: '구매 확정, 환불 불가',
     haveKey: '이미 키가 있습니다',
     secure: 'Stripe의 안전한 결제. Pelli는 이름도 이메일도 보관하지 않습니다.',
     included: '이미 Pelli Pro나 Ultra를 쓰시나요? Plus가 포함되어 있습니다.',

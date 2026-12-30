@@ -600,7 +600,6 @@ export const nl: Catalogue<typeof fr> = {
     },
     cta: 'Overstappen op Plus',
     priceNote: 'Eenmalig, per computer. Geen abonnement, updates inbegrepen.',
-    finalSale: 'Definitieve aankoop, geen terugbetaling',
     haveKey: 'Ik heb al een sleutel',
     secure: 'Veilig betalen via Stripe. Pelli bewaart geen naam en geen e-mailadres.',
     included: 'Heb je al Pelli Pro of Ultra? Plus is inbegrepen.',

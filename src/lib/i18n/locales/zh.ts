@@ -600,7 +600,6 @@ export const zh: Catalogue<typeof fr> = {
     },
     cta: '升级到 Plus',
     priceNote: '一次付费，按电脑授权。无订阅，含更新。',
-    finalSale: '一经购买，概不退款',
     haveKey: '我已有密钥',
     secure: '通过 Stripe 安全支付。Pelli 不保存姓名和邮箱。',
     included: '已是 Pelli Pro 或 Ultra？Plus 已包含在内。',

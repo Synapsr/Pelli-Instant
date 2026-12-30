@@ -628,7 +628,6 @@ export const zhHant: Catalogue<typeof fr> = {
     },
     cta: '升級到 Plus',
     priceNote: '每台電腦付費一次。不需訂閱，包含更新。',
-    finalSale: '一經購買，恕不退款',
     haveKey: '我已經有序號',
     secure: '由 Stripe 提供安全付款。Pelli 不保存姓名，也不保存電子郵件。',
     included: '已經在使用 Pelli Pro 或 Ultra？Plus 已包含在內。',

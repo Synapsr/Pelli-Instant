@@ -670,7 +670,6 @@ export const pl: Catalogue<typeof fr> = {
     },
     cta: 'Przejdź na Plus',
     priceNote: 'Jednorazowo, na komputer. Bez subskrypcji, aktualizacje w cenie.',
-    finalSale: 'Zakup ostateczny, bez zwrotu',
     haveKey: 'Mam już klucz',
     secure: 'Bezpieczna płatność przez Stripe. Pelli nie przechowuje imienia ani e-maila.',
     included: 'Masz już Pelli Pro lub Ultra? Plus jest w cenie.',

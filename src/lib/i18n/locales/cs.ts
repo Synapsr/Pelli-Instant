@@ -628,7 +628,6 @@ export const cs: Catalogue<typeof fr> = {
     },
     cta: 'Přejít na Plus',
     priceNote: 'Jednou za počítač. Bez předplatného, aktualizace v ceně.',
-    finalSale: 'Konečný nákup, bez vrácení peněz',
     haveKey: 'Už mám klíč',
     secure: 'Bezpečná platba přes Stripe. Pelli neuchovává jméno ani e-mail.',
     included: 'Máte už Pelli Pro nebo Ultra? Plus je v ceně.',
