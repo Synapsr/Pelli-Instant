@@ -12,6 +12,7 @@ path = "src/main.rs"
 
 [dependencies]
 cull-engine.workspace = true
+cull-mcp.workspace = true
 serde_json.workspace = true
 log.workspace = true
 env_logger = "0.11"

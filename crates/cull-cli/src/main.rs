@@ -4,6 +4,8 @@
 //! pelli-cull analyze <folder> [--sensitivity strict|balanced|lenient] [--keep N] [--json] [--flat]
 //!                    [--precision standard|maximum] [--threads N] [--background]
 //! pelli-cull serve [--port 4317]       # HTTP dev bridge for the UI (VITE_BRIDGE_URL)
+//! pelli-cull mcp [--http [--port 4318] [--no-funnel|--tailscale-serve]]
+//!                [--allow-root <folder>]...
 //! ```
 //! Common options: `--data-dir <dir>` (library + cache, default
 //! `./.pelli-cull`), `--models-dir <dir>` (default `./models`),
@@ -13,7 +15,14 @@
 //! `analyze` stays on the computer: it never talks to Pelli (no telemetry,
 //! no licence check), and `--precision maximum` reads the pack from
 //! `--maximum-dir` without Plus. The dev bridge behaves like the app
-//! (telemetry, Plus).
+//! (telemetry, Plus). `mcp` is a Model Context Protocol server with an
+//! allowlisted tool set; like `analyze` it never talks to Pelli. Stdio by
+//! default; `--http` serves streamable HTTP on 127.0.0.1 behind a bearer
+//! token (`PELLI_MCP_TOKEN`, generated and printed once when unset) and
+//! tries to expose it through Tailscale Funnel (`--no-funnel` opts out,
+//! `--tailscale-serve` keeps it on the tailnet). Over HTTP,
+//! `analyze_folder` only opens folders under `--allow-root` /
+//! `PELLI_MCP_ALLOWED_ROOTS`.
 
 mod bridge;
 
@@ -54,18 +63,22 @@ impl Args {
     fn has(&self, name: &str) -> bool {
         self.flags.iter().any(|(n, _)| n == name)
     }
+
+    fn values(&self, name: &str) -> Vec<&str> {
+        self.flags.iter().filter(|(n, _)| n == name).filter_map(|(_, v)| v.as_deref()).collect()
+    }
 }
 
 fn takes_value(flag: &str) -> bool {
     matches!(
         flag,
-        "sensitivity" | "data-dir" | "models-dir" | "port" | "keep" | "precision" | "threads" | "maximum-dir"
+        "sensitivity" | "data-dir" | "models-dir" | "port" | "keep" | "precision" | "threads" | "maximum-dir" | "allow-root"
     )
 }
 
 fn usage() -> ! {
     eprintln!(
-        "usage:\n  pelli-cull analyze <folder> [--sensitivity strict|balanced|lenient] [--keep N] [--json] [--flat]\n                     [--precision standard|maximum] [--threads N] [--background]\n      local batch analysis, never talks to Pelli\n  pelli-cull serve [--port 4317]\n      HTTP dev bridge for the UI (telemetry and Plus like the app)\n\noptions: --data-dir <dir> --models-dir <dir> --maximum-dir <dir>"
+        "usage:\n  pelli-cull analyze <folder> [--sensitivity strict|balanced|lenient] [--keep N] [--json] [--flat]\n                     [--precision standard|maximum] [--threads N] [--background]\n      local batch analysis, never talks to Pelli\n  pelli-cull serve [--port 4317]\n      HTTP dev bridge for the UI (telemetry and Plus like the app)\n  pelli-cull mcp [--http [--port 4318] [--no-funnel | --tailscale-serve]] [--allow-root <folder>]...\n      MCP server (stdio default; HTTP = bearer token + Tailscale Funnel, never talks to Pelli)\n\noptions: --data-dir <dir> --models-dir <dir> --maximum-dir <dir>"
     );
     std::process::exit(2)
 }
@@ -101,6 +114,7 @@ fn main() {
     match args.positional.first().map(String::as_str) {
         Some("analyze") => analyze(&args),
         Some("serve") => bridge::serve(&args),
+        Some("mcp") => mcp(&args),
         _ => usage(),
     }
 }
@@ -229,4 +243,56 @@ fn analyze(args: &Args) {
         summary.groups,
         summary.precision
     );
+}
+
+fn mcp(args: &Args) {
+    let data_dir = PathBuf::from(args.value("data-dir").unwrap_or(".pelli-cull"));
+    let models_dir = PathBuf::from(args.value("models-dir").unwrap_or("models"));
+    let http = args.has("http");
+    // Folder allowlist for analyze_folder: --allow-root (repeatable) plus
+    // PELLI_MCP_ALLOWED_ROOTS (path-separator separated). Canonicalised
+    // once here; the server canonicalises each requested folder too, so
+    // `..` and symlinks cannot escape a root.
+    let mut roots: Vec<PathBuf> = args.values("allow-root").into_iter().map(PathBuf::from).collect();
+    if let Some(env_roots) = std::env::var_os("PELLI_MCP_ALLOWED_ROOTS") {
+        roots.extend(std::env::split_paths(&env_roots));
+    }
+    let mut allowed_roots = Vec::new();
+    for root in roots {
+        match std::fs::canonicalize(&root) {
+            Ok(c) if c.is_dir() => {
+                if !allowed_roots.contains(&c) {
+                    allowed_roots.push(c);
+                }
+            }
+            _ => eprintln!("warning: ignoring --allow-root {} (not an existing folder)", root.display()),
+        }
+    }
+    let server = cull_mcp::McpServer::new(cull_mcp::McpConfig {
+        cache_dir: data_dir.join("cache"),
+        data_dir,
+        models_dir,
+        pack_dir: args.value("maximum-dir").map(PathBuf::from),
+        allowed_roots,
+        require_allowlist: http,
+    });
+    if http {
+        let port: u16 = args.value("port").and_then(|p| p.parse().ok()).unwrap_or(4318);
+        let exposure = if args.has("no-funnel") {
+            cull_mcp::funnel::Exposure::None
+        } else if args.has("tailscale-serve") {
+            cull_mcp::funnel::Exposure::Serve
+        } else {
+            cull_mcp::funnel::Exposure::Funnel
+        };
+        cull_mcp::http::serve_http(server, port, exposure);
+    } else {
+        if let Err(e) = cull_mcp::serve_stdio(&server) {
+            eprintln!("mcp stdio error: {e}");
+            std::process::exit(1);
+        }
+        // Engine/ORT worker threads race atexit teardown (see
+        // cull_mcp::exit_clean): leave via _exit, not process::exit.
+        cull_mcp::exit_clean(0);
+    }
 }

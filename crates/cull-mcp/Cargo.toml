@@ -1,0 +1,16 @@
+[package]
+name = "cull-mcp"
+description = "Model Context Protocol server for the Pelli Instant engine (allowlisted culling tools)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+cull-engine.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+log.workspace = true
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "signal", "time"] }
+axum = "0.8"
+libc = "0.2"

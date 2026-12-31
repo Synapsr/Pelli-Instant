@@ -8,6 +8,7 @@ members = [
   "crates/cull-advisor",
   "crates/cull-engine",
   "crates/cull-cli",
+  "crates/cull-mcp",
   "src-tauri",
 ]
 
@@ -28,6 +29,7 @@ cull-analysis = { path = "crates/cull-analysis" }
 cull-ml = { path = "crates/cull-ml" }
 cull-advisor = { path = "crates/cull-advisor" }
 cull-engine = { path = "crates/cull-engine" }
+cull-mcp = { path = "crates/cull-mcp" }
 
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
