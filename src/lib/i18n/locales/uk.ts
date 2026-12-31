@@ -681,6 +681,7 @@ export const uk: Catalogue<typeof fr> = {
       offline: 'Немає інтернету. Він потрібен Plus для активації, а далі все працює без нього.',
       expired: 'Термін дії сторінки оплати минув, або її закрито. Кошти не списано.',
       notIncluded: 'Ваш тариф Pelli {plan} не містить Plus: він входить до Pro та Ultra.',
+      notIncludedTrial: 'Пробний період Pelli не містить Plus: він входить до підписки Pro або Ultra.',
       internal: 'Щось пішло не так. Спробуйте ще раз за мить.',
       retry: 'Спробувати ще раз',
       seePlans: 'Переглянути тарифи Pelli',

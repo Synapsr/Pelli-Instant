@@ -681,6 +681,7 @@ export const fi: Catalogue<typeof fr> = {
       offline: 'Ei internetyhteyttä. Plus tarvitsee sen käyttöönottoon ja toimii sen jälkeen ilman yhteyttä.',
       expired: 'Maksusivu vanheni tai suljettiin. Mitään ei veloitettu.',
       notIncluded: 'Pelli {plan} -tilauksesi ei sisällä Plussaa: se kuuluu Pro- ja Ultra-tilauksiin.',
+      notIncludedTrial: 'Pellin kokeilujakso ei sisällä Plussaa: se kuuluu Pro- ja Ultra-tilauksiin.',
       internal: 'Jokin meni vikaan. Yritä hetken kuluttua uudelleen.',
       retry: 'Yritä uudelleen',
       seePlans: 'Näytä Pellin tilaukset',

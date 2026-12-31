@@ -649,6 +649,7 @@ export const de: Catalogue<typeof fr> = {
       offline: 'Keine Internetverbindung. Plus braucht sie zum Aktivieren, danach funktioniert es offline.',
       expired: 'Die Zahlungsseite ist abgelaufen oder wurde geschlossen. Es wurde nichts abgebucht.',
       notIncluded: 'Ihr Pelli-Tarif {plan} enthält Plus nicht: Es ist bei Pro und Ultra inklusive.',
+      notIncludedTrial: 'Die Pelli-Testphase enthält Plus nicht: Es ist in einem Pro- oder Ultra-Abo inklusive.',
       internal: 'Etwas ist schiefgelaufen. Versuchen Sie es gleich noch einmal.',
       retry: 'Erneut versuchen',
       seePlans: 'Pelli-Tarife ansehen',

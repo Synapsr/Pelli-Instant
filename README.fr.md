@@ -119,7 +119,7 @@ Le tri reste gratuit et illimité. **Plus**, c'est pour vos séances les plus ex
 
 - **Une clé par ordinateur, transférable.** Le paiement se fait avec Stripe dans votre navigateur, et l'app s'active toute seule. Votre clé (`XXXX-XXXX-XXXX-XXXX`) s'affiche dans l'app et sur la page de confirmation : pour passer Plus sur un autre ordinateur, *Libérer cette licence* dans *Réglages → Pelli Instant Plus*, puis saisissez la clé sur l'autre. Réinstaller sur le même ordinateur demande seulement de ressaisir la clé.
 - **Discret.** Pelli ne garde ni nom, ni e-mail, ni pays pour Plus : seulement la clé, une empreinte de l'identifiant de votre ordinateur et la référence du paiement. Stripe s'occupe du paiement et envoie le reçu, comme pour tout paiement Pelli. Une fois activé, Plus marche hors ligne.
-- **Déjà chez Pelli en Pro ou Ultra ?** Plus est inclus (offres à vie et essais Pro ou Ultra compris) : connectez-vous avec votre compte Pelli dans *Réglages → Pelli Instant Plus*.
+- **Déjà chez Pelli en Pro ou Ultra ?** Plus est inclus (offres à vie comprises, mais pas pendant un essai) : connectez-vous avec votre compte Pelli dans *Réglages → Pelli Instant Plus*.
 
 <p align="center">
   <img src="docs/images/fr/plus.webp" width="760" alt="L'offre Pelli Instant Plus : recherche IA, précision maximale, rafales mieux triées, statistiques détaillées, aucune promotion, 25 € une fois" />

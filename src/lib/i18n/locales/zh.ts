@@ -649,6 +649,7 @@ export const zh: Catalogue<typeof fr> = {
       offline: '没有网络连接。Plus 激活需要联网，激活后可离线使用。',
       expired: '支付页面已过期或已关闭，未产生任何扣款。',
       notIncluded: '你的 Pelli {plan} 套餐不包含 Plus：Plus 随 Pro 和 Ultra 提供。',
+      notIncludedTrial: 'Pelli 试用不包含 Plus：Plus 随 Pro 或 Ultra 订阅提供。',
       internal: '出了点问题，请稍后再试。',
       retry: '重试',
       seePlans: '查看 Pelli 套餐',

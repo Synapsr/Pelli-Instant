@@ -681,6 +681,7 @@ export const ja: Catalogue<typeof fr> = {
       offline: 'インターネットに接続されていません。Plusは有効化のときだけ接続が必要で、その後はオフラインで使えます。',
       expired: 'お支払いページの有効期限が切れたか、閉じられました。料金は発生していません。',
       notIncluded: 'Pelli {plan}プランにはPlusが含まれません。ProとUltraに含まれています。',
+      notIncludedTrial: 'PelliのトライアルにはPlusが含まれません。ProまたはUltraのご契約に含まれています。',
       internal: '問題が発生しました。しばらくしてからもう一度お試しください。',
       retry: '再試行',
       seePlans: 'Pelliのプランを見る',

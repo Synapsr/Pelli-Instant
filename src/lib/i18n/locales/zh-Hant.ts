@@ -681,6 +681,7 @@ export const zhHant: Catalogue<typeof fr> = {
       offline: '沒有網路連線。Plus 只在啟用時需要網路，之後可離線使用。',
       expired: '付款頁面已過期或已關閉。沒有收取任何費用。',
       notIncluded: '你的 Pelli {plan} 方案不含 Plus：Pro 與 Ultra 才包含。',
+      notIncludedTrial: 'Pelli 試用不含 Plus：訂閱 Pro 或 Ultra 才包含。',
       internal: '發生問題，請稍後再試。',
       retry: '再試一次',
       seePlans: '查看 Pelli 方案',

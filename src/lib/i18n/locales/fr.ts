@@ -647,6 +647,7 @@ export const fr = {
       offline: 'Pas de connexion Internet. Plus en a besoin pour s’activer, ensuite il fonctionne hors ligne.',
       expired: 'La page de paiement a expiré ou a été fermée. Rien n’a été débité.',
       notIncluded: 'Votre formule Pelli {plan} n’inclut pas Plus : il est inclus avec Pro et Ultra.',
+      notIncludedTrial: 'L’essai Pelli n’inclut pas Plus : il est inclus avec un abonnement Pro ou Ultra.',
       internal: 'Une erreur est survenue. Réessayez dans un instant.',
       retry: 'Réessayer',
       seePlans: 'Voir les formules Pelli',

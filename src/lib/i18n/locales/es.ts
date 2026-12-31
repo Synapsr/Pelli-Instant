@@ -649,6 +649,7 @@ export const es: Catalogue<typeof fr> = {
       offline: 'Sin conexión a Internet. Plus la necesita para activarse; después funciona sin conexión.',
       expired: 'La página de pago caducó o se cerró. No se ha cobrado nada.',
       notIncluded: 'Tu plan Pelli {plan} no incluye Plus: viene con Pro y Ultra.',
+      notIncludedTrial: 'La prueba de Pelli no incluye Plus: viene con una suscripción Pro o Ultra.',
       internal: 'Algo ha fallado. Inténtalo de nuevo en un momento.',
       retry: 'Reintentar',
       seePlans: 'Ver los planes de Pelli',

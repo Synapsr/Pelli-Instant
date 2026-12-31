@@ -195,7 +195,8 @@ export const usePlusStore = create<PlusState>((set, get) => ({
       useAppStore.getState().setAuth(next)
       if (next.status !== 'signedIn') return
       if (next.account.plus) get().onStatus(await api().plusStatus())
-      else set({ view: 'error', error: 'notIncluded' })
+      // A Pelli trial never includes Plus, even on Pro or Ultra.
+      else set({ view: 'error', error: next.account.trialEndsAt ? 'notIncludedTrial' : 'notIncluded' })
     } catch {
       /* offline for a moment: the next poll tries again */
     }

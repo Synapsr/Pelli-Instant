@@ -681,6 +681,7 @@ export const cs: Catalogue<typeof fr> = {
       offline: 'Chybí připojení k internetu. Plus ho potřebuje k aktivaci, pak funguje offline.',
       expired: 'Platební stránka vypršela nebo byla zavřena. Nic vám nebylo účtováno.',
       notIncluded: 'Váš tarif Pelli {plan} nezahrnuje Plus: je součástí tarifů Pro a Ultra.',
+      notIncludedTrial: 'Zkušební verze Pelli nezahrnuje Plus: získáte ho s předplatným Pro nebo Ultra.',
       internal: 'Něco se nepovedlo. Zkuste to za chvíli znovu.',
       retry: 'Zkusit znovu',
       seePlans: 'Zobrazit tarify Pelli',

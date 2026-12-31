@@ -649,6 +649,7 @@ export const sv: Catalogue<typeof fr> = {
       offline: 'Ingen internetanslutning. Plus behöver den för att aktiveras, sedan fungerar det offline.',
       expired: 'Betalsidan gick ut eller stängdes. Inget har debiterats.',
       notIncluded: 'Ditt Pelli-abonnemang {plan} inkluderar inte Plus: det ingår i Pro och Ultra.',
+      notIncludedTrial: 'Pellis provperiod inkluderar inte Plus: det ingår i en Pro- eller Ultra-prenumeration.',
       internal: 'Något gick fel. Försök igen om en stund.',
       retry: 'Försök igen',
       seePlans: 'Visa Pellis abonnemang',

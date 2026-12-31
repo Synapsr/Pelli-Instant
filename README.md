@@ -119,7 +119,7 @@ Sorting stays free and unlimited. **Plus** is for your most demanding shoots: **
 
 - **One key per computer, transferable.** Payment goes through Stripe in your browser, and the app activates by itself. Your key (`XXXX-XXXX-XXXX-XXXX`) is shown in the app and on the confirmation page: to move Plus to another computer, *Release this licence* in *Settings → Pelli Instant Plus*, then enter the key on the other one. Reinstalling on the same computer just needs the key again.
 - **Private.** Pelli keeps no name, no e-mail and no country for Plus: only the key, a hash of your computer's id and the payment's reference. Stripe handles the payment and sends the receipt, as for every Pelli payment. Once activated, Plus works offline.
-- **Already on Pelli Pro or Ultra?** Plus is included (lifetime deals and Pro or Ultra trials too): sign in with your Pelli account in *Settings → Pelli Instant Plus*.
+- **Already on Pelli Pro or Ultra?** Plus is included (lifetime deals too, but not during a trial): sign in with your Pelli account in *Settings → Pelli Instant Plus*.
 
 <p align="center">
   <img src="docs/images/plus.webp" width="760" alt="The Pelli Instant Plus offer: AI search, maximum precision, better-sorted bursts, detailed statistics, no promotion, $25 once" />

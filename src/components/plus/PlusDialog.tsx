@@ -539,7 +539,7 @@ function ErrorView() {
         <Header title={t(error === 'expired' ? 'plus.errors.expiredTitle' : 'plus.errors.title')} body={t(`plus.errors.${error}`, { plan })} />
       </div>
       <div className="mt-6 flex flex-wrap justify-center gap-2">
-        {error === 'notIncluded' ? (
+        {error === 'notIncluded' || error === 'notIncludedTrial' ? (
           <>
             <Button radius="full" className="btn-brand h-11 px-6 font-semibold" onPress={() => setView('offer')}>
               {t('plus.back')}

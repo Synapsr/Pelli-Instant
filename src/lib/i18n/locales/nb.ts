@@ -681,6 +681,7 @@ export const nb: Catalogue<typeof fr> = {
       offline: 'Ingen internettforbindelse. Plus trenger den for å aktiveres, og fungerer deretter uten nett.',
       expired: 'Betalingssiden utløp eller ble lukket. Du er ikke belastet.',
       notIncluded: 'Pelli {plan}-abonnementet ditt omfatter ikke Plus: Det følger med Pro og Ultra.',
+      notIncludedTrial: 'Pelli-prøveperioden omfatter ikke Plus: Det følger med et Pro- eller Ultra-abonnement.',
       internal: 'Noe gikk galt. Prøv igjen om litt.',
       retry: 'Prøv igjen',
       seePlans: 'Se Pelli-abonnementene',

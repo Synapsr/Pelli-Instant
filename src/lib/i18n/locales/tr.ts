@@ -681,6 +681,7 @@ export const tr: Catalogue<typeof fr> = {
       offline: 'İnternet bağlantısı yok. Plus etkinleşmek için bağlantı ister, sonra çevrimdışı çalışır.',
       expired: 'Ödeme sayfasının süresi doldu ya da sayfa kapatıldı. Hiçbir ücret alınmadı.',
       notIncluded: 'Pelli {plan} planınız Plus’ı içermez: Plus, Pro ve Ultra ile gelir.',
+      notIncludedTrial: 'Pelli denemesi Plus’ı içermez: Plus, Pro veya Ultra aboneliğiyle gelir.',
       internal: 'Bir sorun oluştu. Birazdan yeniden deneyin.',
       retry: 'Yeniden dene',
       seePlans: 'Pelli planlarını gör',

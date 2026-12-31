@@ -649,6 +649,7 @@ export const nl: Catalogue<typeof fr> = {
       offline: 'Geen internetverbinding. Plus heeft die nodig om te activeren, daarna werkt het offline.',
       expired: 'De betaalpagina is verlopen of gesloten. Er is niets afgeschreven.',
       notIncluded: 'Je Pelli-abonnement {plan} bevat geen Plus: het zit bij Pro en Ultra.',
+      notIncludedTrial: 'De proefperiode van Pelli bevat geen Plus: het zit bij een Pro- of Ultra-abonnement.',
       internal: 'Er ging iets mis. Probeer het zo opnieuw.',
       retry: 'Opnieuw proberen',
       seePlans: 'Pelli-abonnementen bekijken',

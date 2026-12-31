@@ -681,6 +681,7 @@ export const ko: Catalogue<typeof fr> = {
       offline: '인터넷에 연결되어 있지 않습니다. Plus는 활성화할 때만 인터넷이 필요하고 그 뒤에는 오프라인에서도 작동합니다.',
       expired: '결제 페이지가 만료되었거나 닫혔습니다. 청구된 금액은 없습니다.',
       notIncluded: 'Pelli {plan} 요금제에는 Plus가 없습니다. Pro와 Ultra에 포함되어 있습니다.',
+      notIncludedTrial: 'Pelli 체험에는 Plus가 없습니다. Pro 또는 Ultra 구독에 포함되어 있습니다.',
       internal: '문제가 발생했습니다. 잠시 후 다시 시도해 주세요.',
       retry: '다시 시도',
       seePlans: 'Pelli 요금제 보기',
